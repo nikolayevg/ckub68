@@ -1,1214 +1,208 @@
 <!doctype html>
-<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Пирамида · Клуб 68</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#0e1515;color:#f5f0df;font:14px 'Segoe UI',sans-serif;--gold:#e7bf7b;--muted:#9fafaa}button,input{font:inherit;cursor:pointer;accent-color:var(--gold)}button{color:inherit;background:#ffffff06;border:1px solid #ffffff24;border-radius:8px;padding:9px 13px}button:hover{background:#ffffff16}button:disabled{opacity:.42;cursor:auto}header,.row,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}header{height:65px;padding:0 24px;border-bottom:1px solid #ffffff15}b{font-weight:600}small,.tag{font-size:11px;letter-spacing:1.55px;text-transform:uppercase;font-weight:600;color:var(--muted)}.tag,em{color:var(--gold);font-style:normal}h1{font:24px Georgia;letter-spacing:1px;margin:0}i{display:inline-grid;place-items:center;border:1px solid var(--gold);color:var(--gold);font:italic 18px Georgia;width:36px;height:36px;border-radius:50%;margin-right:4px}main{display:grid;grid-template-columns:1fr clamp(300px,24vw,380px);height:calc(100dvh - 65px);min-height:560px}section{position:relative;min-width:0;overflow:hidden;background:#141211}aside{background:linear-gradient(140deg,#1b2826,#101918);border-left:1px solid #ffffff14;display:flex;flex-direction:column;justify-content:space-between;padding:20px 21px;gap:12px;overflow:auto}canvas{display:block;touch-action:none}#scene{width:100%;height:100%;cursor:crosshair}#map{width:100%;aspect-ratio:1.86;cursor:pointer;margin:10px 0 3px}#tip{width:clamp(110px,17vh,164px);max-width:57%;aspect-ratio:1;cursor:crosshair}.line{padding-top:15px;border-top:1px solid #ffffff18}p{color:var(--muted);font-size:13px;line-height:1.5;margin:5px 0}#power{width:100%;margin:16px 0 0}.ticks button{padding:3px;border:0;color:var(--muted);font-size:13px}#hit{background:var(--gold);color:#271f14;font-size:16px;font-weight:650;width:100%;padding:13px}kbd{font:12px 'Segoe UI';border:1px solid #ffffff38;border-radius:5px;padding:3px 6px}#hit kbd{border-color:#0004;margin-left:10px}footer,#badge{position:absolute;left:20px;background:#0b1414da;border:1px solid #ffffff1a;border-radius:10px;padding:12px 16px}footer{bottom:18px;right:20px;font-size:13px;flex-wrap:wrap}#badge{top:18px;pointer-events:none}#badge span{margin-left:14px;color:#c3cbc6;font-size:12px}#msg{position:absolute;top:17%;left:50%;transform:translateX(-50%);background:#101615df;border-radius:9px;padding:12px 19px;text-align:center;pointer-events:none}#msg:empty{display:none}.side{text-align:right}#stats{font-variant-numeric:tabular-nums}dialog{background:#192624;color:inherit;border:1px solid #ffffff30;border-radius:16px;width:min(460px,94vw);padding:24px}dialog::backdrop{background:#0009}dialog p{margin:14px 0;color:#d4ded8}h2{font:24px Georgia;margin:0}
-@media(max-height:755px){aside{padding:12px 18px;gap:8px}.line{padding-top:8px}#map{max-height:152px}#tip{width:115px}#power{margin-top:7px}#hit{padding:10px}}
-@media(max-width:850px){.wide{display:none}header{padding:0 10px}main{grid-template-columns:1fr 268px}aside{padding:12px}footer{left:8px;right:8px;padding:9px}#badge{left:8px;padding:8px}}
-@media(max-width:620px){main{display:block;height:auto}section{height:60vh}aside{overflow:visible}#map{max-height:190px}h1{font-size:18px}header button{padding:7px}#stats{font-size:11px}footer{bottom:5px}i{display:none}}
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101815">
+  <title>Пирамида · Клуб 68</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='31' fill='%23f4bb53'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='sans-serif' font-size='34' font-weight='900' fill='%2315201b'%3E68%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./public/fonts.css">
+  <link rel="stylesheet" href="./public/style.css">
+  <script defer src="./public/models.js"></script>
+  <script defer src="./public/club.js"></script>
+</head>
+<body data-screen="menu" data-theme="night">
+<canvas id="scene" aria-label="Бильярдный зал"></canvas>
+<div id="shade"></div>
+<div id="loading" role="status"><div class="loading-mark">68</div><strong>Открываем клуб</strong><progress></progress></div>
+<noscript>Для игры включи JavaScript.</noscript>
+<header id="top">
+  <div class="brand">
+    <svg viewBox="0 0 56 56" fill="none" aria-hidden="true">
+      <g stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <path d="M5 8 51 48M5 48 51 8M9 49l-3-4m41 4 3-4"/>
+        <circle cx="28" cy="28" r="20" fill="#121e1b"/>
+        <circle cx="28" cy="28" r="16.5" stroke-width="1"/>
+      </g>
+      <text x="28" y="35" text-anchor="middle" fill="currentColor">68</text>
+    </svg>
+    <span>КЛУБ 68</span>
+  </div>
+  <button id="leaveWardrobe" class="ghost"><span data-icon="back"></span>Назад</button>
+  <div id="gameHead" class="row">
+    <button id="menuButton" class="icon glass" title="Главное меню · Esc" aria-label="Главное меню" data-icon="menu"></button>
+    <div id="badge" class="glass">
+      <b id="mode"></b><span id="height"></span>
+    </div>
+    <span id="stats"></span>
+  </div>
+  <div class="row" id="settings">
+    <div id="themes" class="switch" aria-label="Освещение зала" role="group">
+      <button id="day" title="День" aria-label="День"><span data-icon="day"></span><span>День</span></button>
+      <button id="night" title="Ночь" aria-label="Ночь"><span data-icon="night"></span><span>Ночь</span></button>
+    </div>
+    <button id="graphics" class="icon glass" aria-label="Графика" title="Графика" data-icon="settings"></button>
+    <button id="audio" class="icon glass" aria-label="Звук" title="Звук" data-icon="sound"></button>
+    <button id="help" class="icon glass" aria-label="Как играть" title="Как играть" data-icon="help"></button>
+    <button id="online" class="glass" hidden>Комната</button>
+    <button id="more" class="icon glass" aria-label="Ещё" data-icon="more" aria-expanded="false"></button>
+  </div>
+</header>
 
-[hidden]{display:none!important}
-#train,#repeat{color:var(--gold);border-color:#e7bf7b55}
-#editor{width:max(280px,min(97vw,calc(184dvh - 322px),1500px));max-width:98vw;padding:16px 20px;max-height:97dvh}
-#editor .row{flex-wrap:wrap}
-#board{width:100%;aspect-ratio:1.94;cursor:crosshair;margin:10px auto}
-#editor p{margin:8px 0;font-size:14px}
-#play,button[aria-pressed=true]{background:var(--gold);color:#221d13}
-#play{font-weight:600;min-width:125px}
-#legend{font-size:12px;color:#c1d3cb}
-label{cursor:pointer;display:flex;align-items:center;gap:5px}
-input[type=checkbox]{width:15px;height:15px;margin:0}
-#rates{display:flex;gap:4px}#rates button{font-size:12px;padding:6px 8px}
-#slowRow{gap:4px;font-size:13px}
-#map{aspect-ratio:auto;height:clamp(124px,20vh,188px)}
-#tip{aspect-ratio:auto;height:clamp(106px,16vh,162px);width:clamp(106px,16vh,162px)}
-@media(max-height:790px){aside{gap:7px;padding:10px 16px}.line{padding-top:7px}#tip{width:103px;height:103px}#last{margin:3px 0}#map{margin:4px 0}#power{margin-top:5px}}
-@media(max-width:850px){header .row{gap:5px}header button{padding:7px}#rates button{padding:6px}#stats{font-size:12px}}
-@media(max-width:680px){#stats,header i{display:none}header{flex-wrap:wrap;height:auto;min-height:65px;padding:7px;gap:5px}h1{font-size:18px}#editor{padding:10px}#editor h2{font-size:18px}}
-#home,#back,#reset.return{color:var(--gold);border-color:#e7bf7b80;background:#e7bf7b0e}
-#home{padding:6px 9px;font-size:13px}
-@media(max-width:980px){#stats,.wide{display:none}}
-@media(max-width:680px){header>.row{flex-wrap:wrap}}
-#online,#copy,#again{color:var(--gold);border-color:#e7bf7b66}
-#create,#again{font-weight:600;background:var(--gold);color:#241b0f}
-#invite{background:#0d1917;color:#e4efea;border:1px solid #ffffff24;border-radius:7px;min-width:0;flex:1;padding:9px;cursor:text}
-#share .row{margin-top:7px}#notice{color:#ecc889}
-#duel{padding:10px 12px;border:1px solid #e7bf7b44;border-radius:10px;background:#0b141480}
-#score{font:23px Georgia;color:var(--gold);white-space:nowrap}#turn{font-weight:600;margin-top:6px}#peer{margin-bottom:0}
-body.net #slowRow,body.net #train,body.net #reset,body.net #repeat,body.net #soloHelp{display:none}
-@media(min-width:681px) and (max-width:1120px){#stats,.wide{display:none}}
-#tools{position:absolute;top:17px;right:18px;display:flex;gap:6px}
-#tools button{background:#101b1cde;color:var(--gold);font-size:13px}
-#tools #roam[aria-pressed=true]{background:var(--gold);color:#18211e}
-#warning{position:absolute;bottom:110px;left:50%;transform:translateX(-50%);border:1px solid #fe977888;background:#311d18eb;padding:10px 15px;color:#ffd2bc;border-radius:8px;pointer-events:none;width:max-content;max-width:90%;text-align:center}
-#warning:empty{display:none}
-#woods button{display:block;width:100%;margin-top:12px;text-align:left}
-#woods canvas{width:100%;margin-top:6px;background:#0e1617;border-radius:5px}
-@media(max-width:840px){#badge span{display:none}#tools{right:7px}#tools button{padding:8px}}
-</style>
-<header><div class="row"><i>68</i><h1>Пирамида</h1><small class="wide" id="gameType"> / Свободная игра</small></div><div class="row"><span id="stats"></span><button id="repeat" hidden>Повторить</button><button id="online">По сети</button><button id="train">Тренировка</button><button id="help">?</button><button id="reset">Новая игра</button></div></header>
-<main><section><canvas id="scene"></canvas><div id="badge"><b class="tag" id="mode"></b><span id="height"></span></div><div id="msg"></div>
-<div id="tools"><button id="wood">Кий</button><button id="roam">Прогулка · F</button></div><div id="warning" role="status"></div>
-<footer><span id="hint"></span><button id="stance"></button></footer></section>
-<aside>
-<div id="duel" hidden><div class="row"><small>Ты · до 8 · Друг</small><em id="score"></em></div><div class="row"><div id="turn" role="status"></div><button id="again" hidden>Реванш</button></div><p id="peer"></p></div>
-<div><div class="row"><small>Биток</small><button id="home">Поставить в доме</button><em id="selected"></em></div><canvas id="map"></canvas><div id="forecastRow" class="row"><label><input id="forecast" type="checkbox">Траектории</label><span id="legend">Клик — биток</span></div></div>
-<div><div class="line"><small>Точка удара</small><button id="center">В центр</button></div><div class="row"><canvas id="tip"></canvas><div class="side"><b id="spin"></b><p id="offset"></p></div></div></div>
-<div><div class="line"><small>Сила</small><em id="strength"></em></div><input id="power" aria-label="Сила" type="range" min="1" max="5" step=".1" value="4"><div class="row ticks"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button></div></div>
-<div class="line" id="slowRow"><label title="Оставить камеру у кия до второго пробела"><input type="checkbox" id="slow">Слоу-мо</label><div id="rates"><button>½</button><button>¼</button><button>⅛</button><button>1/16</button></div></div>
-<div><button id="hit">Ударить <kbd>Пробел</kbd></button><p id="last">Готов к разбою</p></div>
-</aside></main>
+<main id="menu">
+  <div id="choices">
+    <div class="eyebrow"><span class="diamond"></span>Русский бильярд<span class="rule"></span></div>
+    <h1>ПИРАМИДА</h1>
+    <nav aria-label="Режимы игры">
+      <button id="resume" class="choice primary" hidden><span data-icon="play"></span>Продолжить<span class="push" data-icon="arrow"></span></button>
+      <button id="solo" class="choice primary"><span data-icon="play"></span>Играть одному<span class="push" data-icon="arrow"></span></button>
+      <button id="multi" class="choice"><span data-icon="people"></span><span id="multiLabel">По сети</span><span class="push" data-icon="next"></span></button>
+      <button id="practice" class="choice"><span data-icon="target"></span>Тренировка<span class="push" data-icon="next"></span></button>
+    </nav>
+  </div>
+  <button id="how" class="quiet"><span data-icon="keyboard"></span>Как играть</button>
+  <div id="heroActions">
+    <button id="customize"><span data-icon="hanger"></span>Персонаж и кий<span data-icon="next"></span></button>
+  </div>
+</main>
+
+<section id="wardrobe" aria-label="Редактор персонажа">
+  <div id="closet">
+    <h2>ПЕРСОНАЖ</h2>
+    <div id="tabs" class="switch" role="group" aria-label="Разделы гардероба">
+      <button data-tab="face">Лицо</button>
+      <button data-tab="clothes">Одежда</button>
+      <button data-tab="cue">Кий</button>
+    </div>
+    <div id="options"></div>
+    <div class="row" id="tailorActions">
+      <button id="saveStyle" class="primary"><span data-icon="check"></span>Сохранить</button>
+      <button id="randomStyle" class="glass icon" data-icon="dice" aria-label="Случайный образ" title="Случайный образ"></button>
+    </div>
+  </div>
+  <div id="turntable" class="row">
+    <button class="icon glass" id="turnLeft" aria-label="Повернуть влево" data-icon="prev"></button>
+    <button class="glass" id="previewAction" title="Анимация курения · C"><span data-icon="smoke"></span>Курить</button>
+    <button class="icon glass" id="turnRight" aria-label="Повернуть вправо" data-icon="next"></button>
+  </div>
+</section>
+
+<section id="match" aria-label="Игра">
+  <div id="crosshair" hidden></div>
+  <div id="duel" class="glass" hidden>
+    <div class="row"><span>Ты</span><b id="score"></b><span>Друг</span></div>
+    <div id="turn" role="status"></div><small id="peer"></small>
+    <button id="again" class="primary" hidden>Реванш</button>
+  </div>
+  <div id="msg" role="status"></div>
+  <div id="warning" role="status"></div>
+  <div class="quick glass" id="quick" hidden>
+    <button id="wood"><span data-icon="cue"></span>Сменить кий</button>
+    <button id="train"><span data-icon="target"></span>Расстановка</button>
+    <button id="repeat" hidden><span data-icon="reset"></span>Повторить</button>
+    <button id="reset"><span data-icon="reset"></span><span id="resetLabel">Новая игра</span></button>
+    <button id="quickGraphics"><span data-icon="settings"></span>Графика</button>
+    <button id="info"><span data-icon="help"></span>Как играть</button>
+  </div>
+  <div id="actions" class="row">
+    <button id="perspective" title="Вид от третьего лица · T" class="glass"><span data-icon="camera"></span><kbd>T</kbd></button>
+    <button id="smoke" title="Курить · C" class="glass"><span data-icon="smoke"></span><span>Курить</span><kbd>C</kbd></button>
+    <button id="watch" class="glass" hidden><span data-icon="eye"></span><span id="watchLabel">Глазами соперника</span><kbd>V</kbd></button>
+  </div>
+  <div id="lounge" role="group" aria-label="Действия в зале" hidden>
+    <button id="sit" class="glass"><span data-icon="seat"></span><span id="sitLabel">Сесть</span><kbd>E</kbd></button>
+    <button id="sip" class="glass" hidden><span data-icon="tumbler"></span>Глоток<kbd>ЛКМ</kbd></button>
+    <button id="drink" class="glass"><span data-icon="tumbler"></span><span id="drinkLabel">Взять виски</span><kbd>Q</kbd></button>
+  </div>
+  <div id="joystick" hidden>
+    <button data-walk="KeyW" data-icon="up" aria-label="Вперёд"></button>
+    <button data-walk="KeyA" data-icon="prev" aria-label="Влево"></button>
+    <button data-walk="KeyS" data-icon="down" aria-label="Назад"></button>
+    <button data-walk="KeyD" data-icon="next" aria-label="Вправо"></button>
+  </div>
+  <div id="hintBox">
+    <b id="hint"></b><em id="hoverNumber" hidden></em>
+    <p id="controls"></p>
+    <button id="stance" class="glass" hidden></button>
+    <p id="last"></p>
+  </div>
+  <div id="powerBox" class="glass pane" hidden>
+    <div class="row"><small>Сила</small><em id="strength"></em></div>
+    <input id="power" aria-label="Сила" type="range" min="1" max="5" step=".1" value="4">
+    <div class="row ticks"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button></div>
+    <div class="row" id="slowRow"><label><input type="checkbox" id="slow">Слоу-мо</label><div id="rates"><button>½</button><button>¼</button><button>⅛</button><button>1/16</button></div></div>
+    <button id="hit" class="primary">Ударить <kbd>Пробел</kbd></button>
+  </div>
+  <aside>
+    <div id="mapBox" class="glass pane">
+      <div class="row"><small id="gameType"></small><button aria-label="Свернуть карту" title="Свернуть карту" data-icon="map" id="foldMap"></button></div>
+      <div id="mapInner">
+        <canvas id="map" aria-label="Схема стола для выбора шара"></canvas>
+        <div class="row" id="forecastRow"><label><input id="forecast" type="checkbox">Траектории</label><span id="legend"></span></div>
+        <button id="home">Поставить в доме</button>
+      </div>
+    </div>
+    <div id="spinBox" class="glass pane" hidden>
+      <div class="row"><small>Точка удара</small><button id="center">В центр</button></div>
+      <div class="row"><canvas id="tip" aria-label="Выбрать точку удара"></canvas><div class="side"><b id="spin"></b><p id="offset"></p></div></div>
+    </div>
+  </aside>
+  <div id="selected" hidden></div>
+</section>
+
 <dialog id="editor">
-<div class="row"><h2><span id="edTitle">Тренировка</span> <em id="total"></em></h2><div class="row"><button id="cancel">Отмена</button><button id="back">Вернуться в игру</button></div></div>
-<p id="edHome" hidden>Выбери кружок в подсвеченной зоне слева. Переставлять можно только жёлтый шар. Прицел направится на вершину пирамиды.</p>
-<p id="edTrain">Клик — поставить или убрать шар. Первый шар — биток. Чтобы сменить биток, нажми правой кнопкой на шар или включи «Выбор битка».</p>
-<canvas id="board"></canvas>
-<div class="row"><div class="row"><button id="pick">Выбор битка</button><button id="clear">Очистить</button></div><em id="guide"></em><button id="play">К столу →</button></div>
+  <div class="row"><h2><span id="edTitle">Тренировка</span> <em id="total"></em></h2><div class="row"><button id="cancel">Отмена</button><button id="back">Вернуться в игру</button></div></div>
+  <p id="edHome" hidden>Поставь жёлтый шар в подсвеченной зоне слева. Затем выбери его в прогулке.</p>
+  <p id="edTrain">Клик ставит или убирает шар. Первый шар жёлтый. Чтобы сделать жёлтым другой шар, нажми на него правой кнопкой или включи «Выбор битка».</p>
+  <canvas id="board" aria-label="Расстановка шаров"></canvas>
+  <div class="row"><div class="row"><button id="pick">Выбор битка</button><button id="clear">Очистить</button></div><em id="guide"></em><button class="primary" id="play">К столу<span data-icon="arrow"></span></button></div>
 </dialog>
 <dialog id="lobby">
-<div class="row"><h2>Партия 1 на 1</h2><button id="dismiss">Закрыть</button></div>
-<p id="lobbyInfo">Создай стол и отправь другу ссылку. Первым разбивает хозяин. Приглашение даёт одно свободное место.</p>
-<div id="share" hidden><small>Ссылка для друга</small><div class="row"><input id="invite" readonly><button id="copy">Скопировать</button></div></div>
-<p><b>Клубные правила · до 8 очков</b><br>Разбой жёлтым из дома. Дальше любой шар можно выбрать битком. После соударения засчитываются и свои, и чужие. Забиваешь — продолжаешь. Пустой удар — переход хода.</p>
-<p>Не коснулся другого шара — очко сопернику и переход хода. Если при этом упал биток, он возвращается на исходную точку. Других штрафов нет.</p>
-<p id="notice" role="status"></p>
-<div class="row"><button id="create">Создать стол</button><button id="exitNet" hidden>Выйти из комнаты</button></div>
+  <div class="row"><h2>Партия 1 на 1</h2><button class="icon" aria-label="Закрыть" data-icon="close" id="dismiss"></button></div>
+  <p id="lobbyInfo"></p>
+  <div id="share" hidden><small>Ссылка для друга</small><div class="row"><input aria-label="Ссылка для друга" id="invite" readonly><button id="copy">Скопировать</button></div></div>
+  <p><b>Клубные правила · до 8 очков</b><br>Для разбоя выбери жёлтый шар. После разбоя битком может быть любой шар. Забитые после касания шары идут в зачёт. Забиваешь — продолжаешь.</p>
+  <p>Пустой удар передаёт ход другу. Если биток не коснулся другого шара, соперник получает очко. Упавший без касания биток возвращается на стол.</p>
+  <p id="notice" role="status"></p>
+  <div class="row"><button id="create" class="primary">Создать стол</button><button id="exitNet" hidden>Выйти из комнаты</button></div>
 </dialog>
-<dialog id="case"><div class="row"><h2>Кии · 160 см</h2><button id="shut">Закрыть</button></div><p>Выбери отделку. Баланс и длина одинаковые.</p><div id="woods"></div></dialog>
-<dialog id="manual"><div class="row"><h2>Как играть</h2><button id="closeHelp">Закрыть</button></div>
-<p>F или WASD — свободная прогулка. Обзор — тяни мышью или нажимай стрелки. Shift — шагом. F или Esc возвращает прежний вид. Можно гулять и на чужом ходе.</p>
-<p>В прогулке в свой ход кликни по шару на столе или карте. Сразу встанешь к кию по линии от тебя к шару. До разбоя выбирай жёлтый.</p>
-<p>Кий — 160 см, 20 см оставь за внешним краем стола для хвата. Если мешает шар, он отмечен красным на карте. Попробуй другую точку удара, угол или биток.</p>
-<p>Перед разбоем нажми «Поставить в доме» над картой, выбери кружок и нажми «К столу». В обычном обзоре после разбоя выбери биток справа. Камера встанет у ближайшего борта. ← → или горизонтальная прокрутка — обойти стол. Вертикальное колесо или ↑ ↓ — высота глаз. Можно тянуть мышью по столу.</p>
-<p>Клик по выбранному шару или «К кию» — прицеливание. Теперь ← → и горизонтальное колесо доводят направление. Shift — тоньше. Esc — встать.</p>
-<p>Выбери точку на большом шаре. Верх — накат, низ — оттяжка, стороны — винт. Ограничение смещения — половина радиуса. Сила 1–5 — ориентир по числу касаний длинных бортов при центральном ударе поперёк стола из середины ширины вне лузы.</p>
-<p>Пробел или «Ударить» — удар. В сетевой партии правила доступны по кнопке комнаты. «Траектории» в сети — подсказка только в своём прицеле: золото — биток до первого контакта и его выход, светлая линия — выход задетого шара. Кольцо — позиция битка при контакте или остановке. Продолжения от бортов нет.</p><div id="soloHelp"><p> Считаются все упавшие шары, включая свой. Это тренировка без соперника и штрафов. Последний шар можно сыграть прямо в лузу.</p>
-<p>«Тренировка» — расставь до 16 шаров. R (К) отменяет последний удар даже в движении. Вернёшься к кию с тем же прицелом. Если сам сменил вид, он сохранится. «Повторить» возвращает исходную позицию и направление первого удара. «Вернуться в игру» восстанавливает партию, с которой ты ушёл на тренировку.</p>
-<p>«Траектории» на карте: золотая линия — биток, светлые — остальные шары, кольца — остановки, красные метки — лузы. Клик по карте меняет биток.</p>
-<p>Включи «Слоу-мо» перед ударом. Дробь задаёт скорость, её можно менять и в движении. Пробел возвращает обзор и обычную скорость. В обзоре во время движения пробел переключает ×4.</p>
-</div></dialog><script>
-"use strict";
-const R=.034,A=1.775,B=.8875,dt=1/840,pi=Math.PI,TAU=2*pi,clamp=(v,l,h)=>Math.max(l,Math.min(v,h)),hyp=Math.hypot;
-const rails=[],holes=[];
-function rail(x,y,X,Y,n,m){
- rails.push({x,y,X,Y,n,m});
-}
-for(let s of [-1,1]){
- rail(s*A,-B+.055,s*A,B-.055,-s,0);
- holes.push([0,s*(B+.018),.048]);
- for(let t of [-1,1]){
-  rail(s*.042,t*B,s*(A-.055),t*B,0,-t);
-  holes.push([s*(A-.012),t*(B-.012),.052]);
- }
-}
-// Metres. A slightly raised, tapered cue; the last 20 cm stay outside the table.
-const stick=1.60,grip=.20,drawBack=.138,tilt=.055,flat=Math.sqrt(1-tilt*tilt);
-const shaftRadius=l=>.006+.010*l/stick;
-function lineOfCue(o,a,side,lift){
- const c=Math.cos(a),s=Math.sin(a),d=R*Math.sqrt(1-side*side-lift*lift);
- return {x:o.x-c*d-s*side*R,y:o.y-s*d+c*side*R,z:R*(1+lift),c,s}
-}
-function clearance(q,o,a,side,lift){
- const {x,y,z,c,s}=lineOfCue(o,a,side,lift);
- const exit=(p,v,b)=>Math.abs(v)<1e-10?Infinity:(b+.148+Math.sign(v)*p)/Math.abs(v);
- const reach=Math.min(exit(x,c,A),exit(y,s,B))/flat;
- // Swept volume: union of rounded taper at contact and a butt extension on draw.
- const k=.010/stick;
- for(const b of q){
-  if(b.dead||b.id===o.id)continue;
-  const dx=b.x-x,dy=b.y-y,dz=R-z,along=-(dx*c+dy*s)*flat+dz*tilt;
-  // Minimum of squared axis distance minus (ball + varying cue radius)^2.
-  for(const l of [clamp((along+k*(R+.006))/(1-k*k),0,stick),clamp(along,stick,stick+drawBack)]){
-   if(hyp(dx+c*l*flat,dy+s*l*flat,dz-l*tilt)<R+shaftRadius(Math.min(l,stick)))
-    return {ball:b.id,reason:'Мешает '+(b.id?'шар № '+b.id:'жёлтый шар')+' · смени угол или точку удара'}
-  }
- }
- if(reach>stick-grip)return {reason:'Кий не достаёт · не хватает '+Math.ceil(100*(reach-stick+grip))+' см · зайди с другого борта'};
- return null
-}
-function ball(x,y,id=0){return {x,y,id,mark:[-.8,.36,.48],u:0,v:0,i:0,j:0,k:0,dead:false,banks:0}}
-function rack(){
- let q=[ball(-A*.53,0)],ids=[1,10,2,6,15,7,9,4,12,3,8,14,5,11,13];
- for(let a=0;a<5;a++)for(let b=0;b<=a;b++)
- q.push(ball(A/2+a*(R+.00004)*Math.sqrt(3),(2*b-a)*(R+.00004),ids.shift()));
- return q
-}
-const inertia=2.5/R**2;
-function strike(o,angle,speed,side,lift){
- let x=Math.cos(angle),y=Math.sin(angle),w=2.5*speed/R;
- Object.assign(o,{u:x*speed,v:y*speed,i:-y*w*lift,j:x*w*lift,k:-w*side})
-}
-function cloth(o){
- let x=o.u-R*o.j,y=o.v+R*o.i,l=hyp(x,y),limit=.21*9.81*dt;
- if(l>1e-8){
- let f=Math.min(1/3.5,limit/l);
- o.u-=x*f;o.v-=y*f;o.i-=R*inertia*y*f;o.j+=R*inertia*x*f;
- }
- if(l<=limit*3.5+1e-8){
- let v=hyp(o.u,o.v),f=v>0?Math.max(0,1-.015*9.81*dt/v):0;
- o.u*=f;o.v*=f;o.i=-o.v/R;o.j=o.u/R
- }
- o.k=Math.sign(o.k)*Math.max(0,Math.abs(o.k)-8*dt);
-}
-function pair(a,b){
- let x=b.x-a.x,y=b.y-a.y,d=x*x+y*y;
- if(d>=4*R*R||!d)return 0;
- d=Math.sqrt(d);x/=d;y/=d;
- let h=(2*R-d)/2;
- a.x-=x*h;a.y-=y*h;b.x+=x*h;b.y+=y*h;
- let u=a.u-b.u,v=a.v-b.v,s=u*x+v*y;
- if(s<=0)return 0;
- let n=.98*s,t=(-u*y+v*x+R*(a.k+b.k))/7,z=R*(y*(a.i+b.i)-x*(a.j+b.j))/5;
- let f=Math.min(1,.052*n/(hyp(t,z)||1e-15));t*=f;z*=f;
- let p=x*n-y*t,q=y*n+x*t;
- a.u-=p;a.v-=q;b.u+=p;b.v+=q;
- for(let o of [a,b]){o.k-=inertia*R*t;o.i-=inertia*R*y*z;o.j+=inertia*R*x*z}
- return s
-}
-function cushion(o,r){
- let x=o.x-clamp(o.x,Math.min(r.x,r.X),Math.max(r.x,r.X)),y=o.y-clamp(o.y,Math.min(r.y,r.Y),Math.max(r.y,r.Y));
- let d=x*x+y*y;if(d>=R*R||!d)return 0;
- // Compliant pocket jaws only: speed-dependent indentation fades into rigid rail.
- const along=r.x===r.X?o.y:o.x,lo=r.x===r.X?r.y:r.x,hi=r.x===r.X?r.Y:r.X;
- const edge=Math.min(along-Math.min(lo,hi),Math.max(lo,hi)-along);
- // Estimate incident normal speed at the undeformed contact (conserve
- // tangential angular momentum about a round end during the short approach).
- let soft=0;
- if(edge<.008){
-  const vt=(x*o.v-y*o.u)/(edge<=0?R:Math.sqrt(d));
-  const impact=Math.sqrt(Math.max(0,o.u*o.u+o.v*o.v-vt*vt));
-  soft=clamp(1-edge/.008,0,1)*clamp((impact-2)/6,0,1)
- }
- const limit=R-.0025*soft;
- if(d>=limit*limit)return 0;
- d=Math.sqrt(d);x/=d;y/=d;
- o.x+=x*(limit-d);o.y+=y*(limit-d);
- let vn=o.u*x+o.v*y;
- if(vn>=0)return 0;
- // contact above equator, vertical translation constrained by bed
- let h=.16*R,c=Math.sqrt(R*R-h*h),wn=x*o.i+y*o.j,wt=x*o.j-y*o.i;
- let n=-(1.79-.045*soft)*vn,t=-(o.v*x-o.u*y-c*o.k-h*wn)/3.5,z=-(wt+inertia*h*n)/(inertia*c);
- let f=Math.min(1,.17*n/(hyp(t,z)||1e-15));t*=f;z*=f;
- o.u+=x*n-y*t;o.v+=y*n+x*t;
- o.i+=inertia*(-x*h*t-y*(h*n+c*z));o.j+=inertia*(-y*h*t+x*(h*n+c*z));o.k-=inertia*c*t;
- if(-vn>.015)o.banks++;
- return -vn
-}
-function rotateMark(o){
- let x=o.i*dt/2,y=o.j*dt/2,z=o.k*dt/2;
- if(!(x||y||z))return;
- let [a,b,c]=o.mark,f=2/(1+x*x+y*y+z*z);
- let u=y*c-z*b,v=z*a-x*c,w=x*b-y*a;
- o.mark[0]+=f*(u+y*w-z*v);o.mark[1]+=f*(v+z*u-x*w);o.mark[2]+=f*(w+x*v-y*u)
-}
-function step(q){
- let knock=0,thump=0,drops=0;
- for(let o of q)if(!o.dead){cloth(o);rotateMark(o);o.x+=dt*o.u;o.y+=dt*o.v}
- for(let k=0;k<q.length;k++){
- let a=q[k];if(a.dead)continue;
- for(let j=k+1;j<q.length;j++)if(!q[j].dead)knock=Math.max(knock,pair(a,q[j]));
- if(Math.abs(a.x)<A-R&&Math.abs(a.y)<B-R)continue;
- for(let r of rails)thump=Math.max(thump,cushion(a,r));
- if(Math.abs(a.x)>A+.002||Math.abs(a.y)>B+.002){a.dead=true;drops++}
- }
- return [knock,thump,drops]
-}
-function rolling(q){return q.some(o=>!o.dead&&(hyp(o.u,o.v)>.0001||hyp(o.i,o.j)>.005))}
-function testPower(speed){
- let o=ball(-.6,0),q=[o];strike(o,pi/2,speed,0,0);
- for(let i=0;i<30/dt&&rolling(q);i++)step(q);
- return [o.banks,o.y]
-}
-const $=s=>document.getElementById(s),scene=$('scene'),map=$('map'),tip=$('tip'),power=$('power');
-const g=scene.getContext('2d');
-let transitioning=0,fromCamera=null,prevCamera=null,fast=false;
-function transition(){
- fromCamera=prevCamera;transitioning=performance.now();
-}
-let W,H,F,C,S,cp,sp,eyeX,eyeY,eyeZ,aimX,aimY,drawn=[],q=rack(),chosen=q[0],phase='walk',walkH=.9,lowH=.165,per=0,yaw=0,side=0,lift=0,shots=0,scored=0,pull=0,clock=0,flash=0;
-const L=A+.42,M=B+.42,lap=4*(L+M);
-function select(o){
- chosen=o;phase='walk';yaw=0;
- per=A-Math.abs(o.x)<=B-Math.abs(o.y)?(o.x<0?M+o.y:3*M+2*L-o.y):(o.y<0?4*M+3*L-o.x:2*M+L+o.x);
- update()
-}
-function orbit(p){
- p=((p%lap)+lap)%lap;
- if(p<=2*M)return [-L,p-M];
- if((p-=2*M)<=2*L)return [p-L,M];
- if((p-=2*L)<=2*M)return [L,M-p];
- return [L-(p-2*M),-M]
-}
-function angle(){
- let [x,y]=orbit(per);return Math.atan2(chosen.y-y,chosen.x-x)+yaw
-}
-let free=null,block=null;
-function modal(){return lobby.open||$('manual').open||editor.open||$('case').open}
-function roam(){
- keys={};drag=null;transitioning=0;
- if(free)free=null;
- else{
-  const [x,y]=orbit(projectOrbit(angle()));
-  free={x,y,a:Math.atan2(chosen.y-y,chosen.x-x),pitch:Math.atan2(.78,hyp(chosen.x-x,chosen.y-y))}
- }
- update()
-}
-$('roam').onclick=roam;
-function walkFrame(dt){
- const f=free;
- const dx=+!!keys.KeyD-!!keys.KeyA,dy=+!!keys.KeyW-!!keys.KeyS;
- const turn=+!!keys.ArrowRight-!!keys.ArrowLeft,look=+!!keys.ArrowDown-!!keys.ArrowUp;
- if(!(dx||dy||turn||look))return;
- f.a+=turn*dt*1.7;f.pitch=clamp(f.pitch+look*dt*1.2,-.25,1.42);
- const c=Math.cos(f.a),s=Math.sin(f.a),d=dt*(keys.Shift?.55:1.75)/Math.max(1,hyp(dx,dy));
- const x=clamp(f.x+d*(dy*c-dx*s),-A-2.2,A+2.2),y=clamp(f.y+d*(dy*s+dx*c),-B-2.2,B+2.2);
- if(Math.abs(x)>=A+.30||Math.abs(f.y)>=B+.30)f.x=x;
- if(Math.abs(f.x)>=A+.30||Math.abs(y)>=B+.30)f.y=y;
- if(!playback&&phase!=='run'&&phase!=='stroke')render()
-}
-function checkCue(){
- block=phase==='aim'?clearance(q,chosen,angle(),side,lift):null;
- const reason=block&&allowed()&&!free?block.reason:'';
- if($('warning').textContent!==reason)$('warning').textContent=reason;
- if(phase==='aim')$('hit').disabled=!!free||!!block||!allowed()
-}
-function camera(){
- if(free){
-  eyeX=free.x;eyeY=free.y;eyeZ=.78;C=Math.cos(free.a);S=Math.sin(free.a);
-  cp=Math.cos(free.pitch);sp=Math.sin(free.pitch);aimX=W/2;aimY=H/2;F=Math.max(.77*H,.56*W);
-  transitioning=0;prevCamera=null;return
- }
- let [x,y]=orbit(per),a=locked?locked.a:angle(),close=!!locked||phase==='aim'||phase==='stroke',moving=phase==='run'&&!locked;
- C=Math.cos(a);S=Math.sin(a);
- let d=close?.69:hyp(chosen.x-x,chosen.y-y);
- eyeX=(locked||chosen).x-d*C;eyeY=(locked||chosen).y-d*S;
- eyeZ=close?lowH:walkH;
- if(moving){eyeX=x;eyeY=y;eyeZ=.9;d=hyp(x,y);C=-x/d;S=-y/d}
- F=Math.max(.94*H,.64*W);
- if(moving)F=Math.min(F,.67*H);
- let dy=(moving?-.115:close?.18:.125)*H;
- let pitch=Math.max(0,Math.atan2(eyeZ-R,d)-Math.atan(dy/F));
- aimX=W/2;aimY=H/2+dy-F*Math.tan(Math.atan2(eyeZ-R,d)-pitch);
- if(transitioning&&fromCamera){
- let f=clamp((performance.now()-transitioning)/320,0,1);if(f>=1)transitioning=0;
- f=f*f*(3-2*f);
- let mix=(x,y)=>x+(y-x)*f,[X,Y,Z,T,P,U,V]=fromCamera;
- let da=Math.atan2(S,C)-T,a=T+f*Math.atan2(Math.sin(da),Math.cos(da));
- eyeX=mix(X,eyeX);eyeY=mix(Y,eyeY);eyeZ=mix(Z,eyeZ);
- C=Math.cos(a);S=Math.sin(a);pitch=mix(P,pitch);F=mix(U,F);aimY=mix(V,aimY)
- }
- prevCamera=[eyeX,eyeY,eyeZ,Math.atan2(S,C),pitch,F,aimY];
- sp=Math.sin(pitch);cp=Math.cos(pitch);
-}
-function proj(x,y,z=0){
- let f=C*(x-eyeX)+S*(y-eyeY),h=eyeZ-z;
- return [C*(y-eyeY)-S*(x-eyeX),cp*h-sp*f,cp*f+sp*h]
-}
-function screen(p){return [aimX+F*p[0]/p[2],aimY+F*p[1]/p[2]]}
-function poly(points,color){
- let a=points.map(p=>proj(...p)),b=[],prev=a[a.length-1];
- for(let p of a){
- if((p[2]>.025)!=(prev[2]>.025)){
- let f=(.025-prev[2])/(p[2]-prev[2]);b.push([prev[0]+f*(p[0]-prev[0]),prev[1]+f*(p[1]-prev[1]),.025])}
- if(p[2]>.025)b.push(p);prev=p
- }
- if(b.length<3)return;
- g.beginPath();for(let p of b)g.lineTo(...screen(p));g.closePath();g.fillStyle=color;g.fill()
-}
-function rect(x,y,z,col){poly([[-x,-y,z],[x,-y,z],[x,y,z],[-x,y,z]],col)}
-function disc(x,y,z,r,col,n=36){
- let pts=[];for(let i=0;i<n;i++)pts.push([x+r*Math.cos(i*TAU/n),y+r*Math.sin(i*TAU/n),z]);poly(pts,col)
-}
-function grad(ctx,x,y,r,...stops){
- let a=ctx.createRadialGradient(x,y,0,x,y,r);stops.forEach((v,i)=>a.addColorStop(i/(stops.length-1),v));return a
-}
-function dot(c,x,y,r,col){
- c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,TAU);c.fill()
-}
-function sphere(c,x,y,r,yellow,id,o){
- c.save();c.translate(x,y);c.scale(r,r);
- dot(c,0,0,1,grad(c,-.28,-.43,1.51,...(yellow?['#fff2ae','#ffcf4c','#e99b16','#945412','#423522']:['#fffffa','#faf7e9','#e3ded0','#a19e92','#494d45'])));
- c.save();c.scale(1,.32);dot(c,-.3,-1.92,.22,'#ffffffcd');dot(c,.29,-1.92,.14,'#fff9');c.restore();
- if(o&&r>7){
- let [a,b,z]=o.mark,depth=sp*z-cp*(a*C+b*S),k=Math.sign(depth);
- if(Math.abs(depth)>.24){
- let u=k*(b*C-a*S),v=k*(-cp*z-sp*(a*C+b*S)),ang=Math.atan2(v,u);
- c.beginPath();c.arc(0,0,1,0,TAU);c.clip();c.translate(u,v);c.rotate(ang);c.scale(Math.abs(depth),1);c.rotate(-ang);
- dot(c,0,0,id?.32:.075,id?'#433729':'#a96410');
- if(id){c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fffbec';c.scale(.01,.01);c.font='bold 41px Arial';c.fillText(id,0,2)}
- }
- }
- c.restore()
-}
-function room(){
- let h=aimY-F*sp/cp;
- g.fillStyle='#100f0e';g.fillRect(0,0,W,H);
- if(h<-H*.37)return;
- g.fillStyle='#1f221f';g.fillRect(0,0,W,h);
- let w=F*.31,shift=(Math.atan2(S,C)*F)%w;
- for(let x=shift-w;x<W+w;x+=w){
- g.fillStyle='#111513';g.fillRect(x,0,6,h);
- g.fillStyle='#39352d';g.fillRect(x+6,0,1,h);
- let y=h-F*.155;
- g.fillStyle=grad(g,x+w/2,y,w*.55,'#d99c5044','#593f2422','#0000');g.fillRect(x,0,w,h);
- g.fillStyle='#ffdb90';g.fillRect(x+w/2-3,y-10,6,20);
- }
- for(let [k,col] of [[-.048,'#37261d'],[-.044,'#865d39'],[-.042,'#211815'],[.065,'#120f0e']]){
- g.fillStyle=col;g.fillRect(0,h+k*F,W,F)}
-}
-function drawRail(r){
- let {x,y,X,Y,n,m}=r,near=(eyeX-x)*n+(eyeY-y)*m<0 && eyeZ<.30;
- if(near)return;
- let dx=X-x,dy=Y-y,d=hyp(dx,dy);
- function p(t,b,z){return [x+dx*t-n*b,y+dy*t-m*b,z]}
- function strip(a,z,b,Z,col){poly([p(0,a,z),p(1,a,z),p(1,b,Z),p(0,b,Z)],col)}
- strip(-.036,.0001,0,0,'#051c1940');
- strip(0,0,0,.04,'#083a33');strip(0,.04,.004,.046,'#539883');
- strip(.004,.046,.048,.048,'#257962');strip(.047,.048,.054,.049,'#241511');
- strip(.054,.049,.142,.049,'#5b3324');strip(.056,.05,.058,.05,'#c49b58');
- for(let i=0;i<16;i++)strip(.06+.005*i,.05,.061+.005*i,.05,i%3?'#411d1266':'#b6835833');
- strip(.132,.05,.135,.05,'#ae8050');strip(.14,.049,.149,.04,'#311c15');
- for(let k=1;k<4;k++){
- let t=k/4,b=.095;
- poly([p(t-.014/d,b,.051),p(t,b+.007,.051),p(t+.014/d,b,.051),p(t,b-.007,.051)],'#f5dba4')
- }
-}
-let weave;
-function texture(){
- if(!weave){
- let tile=document.createElement('canvas');tile.width=tile.height=160;
- let ctx=tile.getContext('2d'),img=ctx.createImageData(160,160);
- for(let i=0;i<img.data.length;i+=4){
- let v=Math.random()*255;img.data[i]=img.data[i+1]=img.data[i+2]=v;img.data[i+3]=9
- }
- ctx.putImageData(img,0,0);weave=g.createPattern(tile,'repeat')
- }
- return weave
-}
-function table(){
- rect(A+.15,B+.15,-.025,'#241812');
- rect(A,B,0,grad(g,W*.5,H*.47,Math.max(W*.66,H*.72),'#258369','#12654f','#073e37'));
- rect(A,B,0,texture());
- for(let x of [-A/2,0,A/2])disc(x,0,0,.009,'#efe5c478',14);
- poly([[-A/2-.001,-B,0],[-A/2+.001,-B,0],[-A/2+.001,B,0],[-A/2-.001,B,0]],'#efe5c443');
- if(!transitioning)paintLine(g,0);
- for(let [x,y,r] of holes){
- let s=Math.sign(x),t=Math.sign(y);
- let pts=x?[[A-.055,B+.148],[A+.081,B+.148],[A+.129,B+.129],[A+.148,B+.081],[A+.148,B-.055],[A,B-.055],[A-.055,B]].map(([u,v])=>[s*u,t*v,.043]):[[-.042,B],[-.042,B+.149],[.042,B+.149],[.042,B]].map(([u,v])=>[u,t*v,.043]);
- if(eyeZ>.3||((!x||s*eyeX<A)&&t*eyeY<B))poly(pts,'#946c37');
- disc(x,y,.043,r+.014,'#c49a5d');disc(x,y,.044,r+.011,'#3b261b');
- disc(x,y,.045,r,'#080e0c')
- }
- for(let r of rails)drawRail(r);
- drawn=[];
- for(let o of q)if(!o.dead){
- let p=proj(o.x,o.y,R);if(p[2]<.055)continue;
- let [x,y]=screen(p),r=R*F/p[2];if(x<-r||y<-r||x>W+r||y>H+r)continue;
- drawn.push({x,y,r,o,d:p[2]});
- for(let k=3;k>=0;k--)disc(o.x+.003,o.y+.006,0,R*(.68+.21*k),'#00120f38',18);
- if(chosen===o&&phase==='walk'){
- disc(o.x,o.y,.001,.052,'#ffde8d');disc(o.x,o.y,.001,.049,'#18594b')}
- }
- drawn.sort((a,b)=>b.d-a.d);
- for(let {x,y,r,o} of drawn)sphere(g,x,y,r,!o.id,o.id,o);
- if(!block&&(phase==='aim'||phase==='stroke')){g.save();g.globalAlpha=clamp((eyeZ-R)/.055,.33,1);cue();g.restore()}
-}
-const woods=[
- ['Орех · латунь','#e0b371','#744125','#241718','#e7ba66','#fff1c6'],
- ['Эбен · платина','#cbc1a7','#27252b','#14151a','#d2d7de','#7dacbd'],
- ['Палисандр · рубин','#dea270','#772736','#311720','#f0c083','#fae2cf'],
- ['Графит · нефрит','#515b61','#123e3c','#101d20','#64d8bf','#e2f5e1']
-];
-let skin=0,guestSkin=0;
-try{skin=woods.findIndex(w=>w[0]===localStorage.getItem('club68:wood'));if(skin<0)skin=0}catch{}
-function paintCue(id,face){
- const [,wood,butt,wrap,metal,inlay]=woods[id]||woods[0];
- function band(a,b,col,u=-1,v=1){face([[a,u],[a,v],[b,v],[b,u]],col)}
- band(0,stick,wood);
- band(.006,.034,'#fff0cf');band(.034,.038,metal);
- band(.038,.041,wrap);band(.004,.006,'#4d3023');band(0,.004,'#4289aa');
- for(let i=0;i<7;i++){
-  const l=.052+.041*i,w=-.87+.244*i;
-  face([[l,w],[l+.11,w+.048],[.73,w+.017],[.57,w-.02]],'#32190031')
- }
- band(.48,stick,butt);
- for(const u of [-.68,0,.68]){
-  face([[.21+Math.abs(u)*.17,u],[.48,u-.31],[.6,u],[.48,u+.31]],butt);
-  face([[.27+Math.abs(u)*.17,u],[.49,u-.15],[.59,u],[.49,u+.15]],metal);
-  face([[.34+Math.abs(u)*.17,u],[.49,u-.09],[.56,u],[.49,u+.09]],wrap)
- }
- band(1.05,1.43,wrap);
- for(let l=1.054;l<1.427;l+=.008)face([[l,-1],[l+.002,-1],[l+.009,1],[l+.007,1]],'#ffffff23');
- for(const l of [.061,.617,.786,1.03,1.43,1.558]){
-  band(l,l+.018,wrap);band(l+.002,l+.005,metal);band(l+.01,l+.015,inlay)
- }
- for(const l of [.707,.918,1.502]){
-  face([[l-.049,0],[l,-.62],[l+.049,0],[l,.62]],metal);
-  face([[l-.029,0],[l,-.39],[l+.029,0],[l,.39]],inlay)
- }
- band(1.575,stick,'#171514');
- for(const [u,v,col] of [[-1,-.72,'#190a034d'],[-.65,-.19,'#fffada47'],[-.51,-.39,'#ffffff8a'],[.13,1,'#1c080528'],[.5,1,'#10050848'],[.81,1,'#0c090862']])band(0,stick,col,u,v)
-}
-function cue(){
- const {x,y,z,c,s}=lineOfCue(chosen,angle(),side,lift);
- const dx=eyeX-x,dy=eyeY-y,dz=eyeZ-z;
- // Camera-facing silhouette normal, including in the side view.
- let u=-flat*s*dz-tilt*dy,v=tilt*dx+flat*c*dz,w=flat*(s*dx-c*dy);
- const n=hyp(u,v,w)||1;
- paintCue(net&&((playback?playback.d.last.me:net.turn)!==net.me)?guestSkin:skin,(pts,col)=>{
-  poly(pts.map(([l,t])=>{
-   const r=t*shaftRadius(l)/n,d=l+pull;
-   return [x-c*flat*d+u*r,y-s*flat*d+v*r,z+tilt*d+w*r]
-  }),col)
- })
-}
-function showcase(){
- const box=$('woods');box.replaceChildren();
- woods.forEach(([name],i)=>{
-  const b=document.createElement('button'),cv=document.createElement('canvas');
-  b.textContent=name;b.setAttribute('aria-pressed',String(i===skin));b.append(cv);box.append(b);
-  cv.width=900;cv.height=62;
-  const ctx=cv.getContext('2d');
-  paintCue(i,(pts,col)=>{
-   ctx.beginPath();for(const [l,t] of pts)ctx.lineTo(8+884*l/stick,31+1600*shaftRadius(l)*t);
-   ctx.closePath();ctx.fillStyle=col;ctx.fill()
-  });
-  b.onclick=()=>{skin=i;try{localStorage.setItem('club68:wood',name)}catch{}$('case').close();render()}
- });
- $('case').showModal()
-}
-$('wood').onclick=showcase;$('shut').onclick=()=>$('case').close();
-function setup(el){
- let w=el.clientWidth,h=el.clientHeight,k=Math.min(devicePixelRatio||1,2),c=el.getContext('2d');
- if(el.width!==Math.round(w*k)||el.height!==Math.round(h*k)){el.width=Math.round(w*k);el.height=Math.round(h*k)}
- c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,w,h);return [c,w,h]
-}
-
-const editor=$('editor'),board=$('board'),pitchX=(A-R-.002)/25,pitchY=pitchX;
-let layout=null,draft=[],picking=false,gridScale,firstAim=null;
-let placing=false,savedGame=null;
-function canPlace(){return allowed()&&!layout&&!shots&&!busy()}
-function openBoard(home){
- placing=home;keys={};drag=null;picking=false;
- draft=home?q.map(({x,y})=>({x,y})):layout?layout.slice():[];
- $('edTitle').textContent=home?'Разбой · Положение битка':'Тренировка';
- $('edHome').hidden=!home;
- for(let id of ['edTrain','pick','clear','total','back'])$(id).hidden=home;
- $('cancel').hidden=!home&&!layout;
- editor.showModal();drawBoard()
-}
-$('home').onclick=()=>{if(canPlace())openBoard(true)};
-function leaveTraining(){
- if(editor.open)editor.close();
- if(!savedGame)return;
- let state=savedGame;
- ({q,chosen,phase,per,yaw,walkH,lowH,side,lift,shots,scored,locked,rate}=state);
- power.value=state.power;$('last').textContent=state.last;
- $('slow').checked=state.slow;forecast.checked=state.forecast;
- layout=firstAim=savedGame=lastShot=null;flash=transitioning=pull=0;fast=false;keys={};drag=null;
- $('msg').textContent='';update()
-}
-$('back').onclick=leaveTraining;
-function drawBoard(){
- let [c,w,h]=setup(board),s=gridScale=Math.min(w/(2*A+.20),h/(2*B+.20)),r=s*R;
- c.translate(w/2,h/2);
- function box(p,col){c.fillStyle=col;c.fillRect(-(A+p)*s,-(B+p)*s,(A+p)*2*s,(B+p)*2*s)}
- box(.094,'#bd945c');box(.089,'#533525');box(.042,'#093a32');
- box(0,grad(c,0,0,s*2,'#26846a','#166653','#0a473d'));
- for(let [x,y,d] of holes){dot(c,x*s,y*s,(d+.009)*s,'#bf965f');dot(c,x*s,y*s,d*s,'#081614')}
- c.lineWidth=1;
- if(placing){
- c.fillStyle='#ffdc7425';c.fillRect(-A*s,-B*s,A*s/2,2*B*s);
- c.strokeStyle='#ffdf8a';c.setLineDash([6,4]);c.beginPath();c.moveTo(-A*s/2,-B*s);c.lineTo(-A*s/2,B*s);c.stroke();c.setLineDash([]);
- c.strokeStyle='#ffdd8aa0';c.beginPath();c.moveTo(draft[0].x*s,draft[0].y*s);c.lineTo(A*s/2,0);c.stroke()
- }
- for(let i=-25;i<=(placing?-13:25);i++)for(let j=-12;j<=12;j++){
- let x=i*pitchX*s,y=j*pitchY*s;
- c.strokeStyle=placing?(i===-13||j===0?'#ffe5a7cc':'#ffeba55e'):(i===0||j===0)?'#ddf5cf77':'#d5fae937';
- c.beginPath();c.arc(x,y,r*.89,0,TAU);c.stroke();
- if(!(i%5||j%4))dot(c,x,y,1.3,'#d9f3da80')
- }
- draft.forEach(({x,y},i)=>{
- x*=s;y*=s;
- dot(c,x+1,y+2,r*1.03,'#031d1888');
- if(!i){c.strokeStyle='#ffce62';c.lineWidth=2;c.beginPath();c.arc(x,y,r+1.5,0,TAU);c.stroke()}
- sphere(c,x,y,r,!i,i)
- });
- if(placing){
- $('play').disabled=false;
- $('guide').textContent='До линии дома: '+Math.round((-A/2-draft[0].x)*1000)+' мм · От оси: '+Math.round(Math.abs(draft[0].y)*1000)+' мм';
- return
- }
- $('pick').setAttribute('aria-pressed',String(picking));
- $('play').disabled=!draft.length;
- $('total').textContent=draft.length+' / 16';
- $('guide').textContent=picking?'Кликни по шару для выбора':!draft.length?'Поставь биток':draft.length===16?'Все шары на столе':'Золотой — биток'
-}
-$('train').onclick=()=>{
- if(phase==='stroke'||phase==='run')return;
- openBoard(false)
-};
-$('pick').onclick=()=>{picking=!picking;drawBoard()};
-$('clear').onclick=()=>{draft=[];picking=false;drawBoard()};
-$('cancel').onclick=()=>editor.close();
-board.oncontextmenu=e=>e.preventDefault();
-board.onpointerdown=e=>{
- if(e.button!==0&&e.button!==2)return;
- let [u,v]=pointer(board,e),i=Math.round((u-board.clientWidth/2)/gridScale/pitchX),j=Math.round((v-board.clientHeight/2)/gridScale/pitchY);
- if(Math.abs(i)>25||Math.abs(j)>12)return;
- let x=i*pitchX,y=j*pitchY,k=draft.findIndex(o=>o.x===x&&o.y===y);
- if(placing){
- if(e.button===0&&x<-A/2&&(u-board.clientWidth/2)/gridScale<-A/2){
- draft[0]={x,y};drawBoard()
- }
- return
- }
- if(picking||e.button===2||e.shiftKey){
- if(k>=0){[draft[0],draft[k]]=[draft[k],draft[0]];picking=false}
- }else if(k>=0)draft.splice(k,1);
- else if(draft.length<16)draft.push({x,y});
- drawBoard()
-};
-function startLayout(){
- free=lastShot=null;
- q=layout.map(({x,y},id)=>ball(x,y,id));
- shots=scored=flash=transitioning=0;locked=null;fast=false;fromCamera=null;
- $('msg').textContent='';$('last').textContent='Тренировка · Выбери биток на карте';
- if(firstAim){
- chosen=q[firstAim.id];per=firstAim.per;yaw=firstAim.yaw;lowH=firstAim.lowH;phase='aim';update()
- }else select(q[0])
-}
-$('play').onclick=()=>{
- if(!draft.length)return;
- if(placing){
- editor.close();if(!canPlace())return;
- chosen=q[0];Object.assign(chosen,draft[0]);
- yaw=0;per=projectOrbit(Math.atan2(-chosen.y,A/2-chosen.x));
- transition();update();return
- }
- if(!layout)savedGame={q,chosen,phase,per,yaw,walkH,lowH,side,lift,shots,scored,locked,rate,power:power.value,last:$('last').textContent,slow:$('slow').checked,forecast:forecast.checked};
- side=lift=0;layout=draft.slice();firstAim=null;editor.close();startLayout()
-};
-$('repeat').onclick=()=>{if(layout&&phase!=='run'&&phase!=='stroke')startLayout()};
-
-const forecast=$('forecast');
-let traceKey='',traces=null,job;
-// Network aiming aid. At rest only the cue moves before the first impulse.
-// Use the game's tick, pair order and rubber model; never run the whole rack.
-function firstLine(balls,source,a,power,side,lift){
- const b=balls.filter(o=>!o.dead).map(o=>({...o}));
- const cue=b.find(o=>o.id===source.id),start=[cue.x,cue.y];
- strike(cue,a,power,side,lift);
- function moveOne(o){cloth(o);o.x+=dt*o.u;o.y+=dt*o.v}
- function edge(o){
-  if(Math.abs(o.x)<A-R&&Math.abs(o.y)<B-R)return false;
-  for(const r of rails)if(cushion(o,r)>0)return true;
-  return Math.abs(o.x)>A+.002||Math.abs(o.y)>B+.002
- }
- let hit=null;
- flight:for(let i=0;i<40/dt;i++){
-  moveOne(cue);
-  for(const o of b){
-   if(o===cue||Math.abs(o.x-cue.x)>2*R||Math.abs(o.y-cue.y)>2*R)continue;
-   if((b.indexOf(o)<b.indexOf(cue)?pair(o,cue):pair(cue,o))>0){hit=o;break flight}
-  }
-  if(edge(cue)||!rolling([cue]))break
- }
- const end=[cue.x,cue.y],paths=[{gold:true,points:[start,end]}];
- if(!hit)return {paths,end};
- // Short departures only. A second contact terminates that branch, not a new shot.
- const rest=b.filter(o=>o!==cue&&o!==hit);
- const arms=[cue,hit].map(o=>({o,gold:o===cue,points:[[o.x,o.y]],length:0,done:false}));
- function touching(o,p){return (o.x-p.x)**2+(o.y-p.y)**2<4*R*R-1e-14}
- for(let i=0;i<.28/dt;i++){
-  for(const t of arms)if(!t.done){
-   const o=t.o,x=o.x,y=o.y;
-   moveOne(o);
-   if(rest.some(p=>touching(o,p))){t.points.push([x,y]);t.done=true;continue}
-   t.done=edge(o)||!rolling([o]);
-   const d=hyp(o.x-x,o.y-y),left=.32-t.length;
-   if(d>=left){o.x=x+(o.x-x)*left/d;o.y=y+(o.y-y)*left/d;t.done=true}
-   t.length+=Math.min(left,d);
-   if(i%5===4||t.done||i+1>=.28/dt)t.points.push([o.x,o.y])
-  }
-  if(arms.every(t=>t.done)||touching(cue,hit))break
- }
- for(const t of arms)if(t.length>.004&&t.points.length>1)paths.push({gold:t.gold,points:t.points});
- return {paths,end,hit:hit.id}
-}
-let shortKey='',shortLine=null;
-function refreshLine(){
- if(!net||!forecast.checked||phase!=='aim'||block||busy()||chosen.dead){
-  shortLine=null;shortKey='';return
- }
- const a=angle(),v=speed(),key=[a,v,side,lift,chosen.id,...q.flatMap(o=>[o.id,o.x,o.y,o.dead])].join('|');
- if(key===shortKey)return;
- shortLine=firstLine(q,chosen,a,v,side,lift);shortKey=key
-}
-function paintLine(c,s){
- if(!shortLine)return;
- const point=([x,y])=>s?[x*s,y*s]:screen(proj(x,y,.002));
- c.save();c.lineJoin=c.lineCap='round';
- for(const {gold,points} of shortLine.paths){
-  c.strokeStyle=gold?'#ffd166ed':'#c3fff4f5';c.lineWidth=s?1.8:2;
-  c.beginPath();for(const p of points)c.lineTo(...point(p));c.stroke()
- }
- const [x,y]=shortLine.end;
- c.beginPath();
- if(s)c.arc(s*x,s*y,Math.max(2.4,s*R),0,TAU);
- else for(let j=0;j<=32;j++)c.lineTo(...point([x+R*Math.cos(j*TAU/32),y+R*Math.sin(j*TAU/32)]));
- c.strokeStyle='#ffdb83d9';c.lineWidth=1.3;c.stroke();c.restore()
-}
-forecast.onchange=render;
-function predict(){
- let active=!net&&!free&&!block&&forecast.checked&&(phase==='aim'||phase==='walk');
- let key=active?[angle(),speed(),side,lift,chosen.id,...q.flatMap(o=>[o.id,o.x,o.y,o.dead])].join('|'):'';
- if(traceKey===key)return;
- traceKey=key;traces=null;clearTimeout(job);
- if(!key)return;
- // No mutable objects shared with live physics, even the painted marks.
- let clone=q.map(o=>({...o,mark:o.mark.slice()})),a=angle(),cueBall=clone[q.indexOf(chosen)];
- strike(cueBall,a,speed(),side,lift);
- let paths=clone.map(o=>({cue:o===cueBall,points:[[o.x,o.y]],sunk:o.dead})),ticks=0;
- function batch(){
- if(key!==traceKey)return;
- let start=performance.now(),moving=true;
- do{
- let [impact,bank,drop]=step(clone);ticks++;
- if(impact||bank||drop||ticks%5===0)clone.forEach((o,i)=>{
- let path=paths[i],p=path.points,[x,y]=p[p.length-1];
- if(!path.sunk&&((o.x-x)**2+(o.y-y)**2>.0001||drop&&o.dead||((impact||bank)&&(o.x!==x||o.y!==y))))p.push([o.x,o.y]);
- path.sunk=o.dead
- });
- moving=rolling(clone)
- }while(moving&&ticks<40/dt&&performance.now()-start<5);
- if(moving&&ticks<40/dt){job=setTimeout(batch,0);return}
- clone.forEach((o,i)=>paths[i].points.push([o.x,o.y]));
- traces=paths.filter(p=>p.points.length>2).sort((a,b)=>a.cue-b.cue);
- mini()
- }
- job=setTimeout(batch,60)
-}
-function drawForecast(c,s){
- predict();
- if(net){
-  $('legend').textContent=shortLine?'Золото — биток':!forecast.checked?'Выкл.':block&&allowed()&&!free?'Удар закрыт':'При своём прицеле';
-  paintLine(c,s);return
- }
- $('legend').textContent=!traceKey?(canPlace()?'Разбой':'Клик — биток'):!traces?'Расчёт…':'Золото — биток';
- if(!traces)return;
- c.save();c.lineJoin='round';c.lineCap='round';
- for(let {cue,points,sunk} of traces){
- let color=cue?'#ffcd57':'#d5fff1bf';
- c.strokeStyle=color;c.lineWidth=cue?1.8:1.05;
- c.beginPath();for(let [x,y] of points)c.lineTo(x*s,y*s);c.stroke();
- // Direction markers stay spaced in screen pixels, independent of ball speed.
- let gap=0,base=points[0];
- for(let p of points){
- let dx=s*(p[0]-base[0]),dy=s*(p[1]-base[1]),d=hyp(dx,dy);
- if(d<1)continue;
- base=p;gap+=d;
- if(gap<29)continue;
- gap=-34;
- c.save();c.translate(p[0]*s,p[1]*s);c.rotate(Math.atan2(dy,dx));c.fillStyle=color;
- c.beginPath();c.moveTo(3,0);c.lineTo(-3,-2.5);c.lineTo(-3,2.5);c.closePath();c.fill();c.restore()
- }
- let [x,y]=points[points.length-1];
- c.beginPath();c.arc(x*s,y*s,Math.max(2.2,s*R),0,TAU);c.strokeStyle=sunk?'#ff826e':color;c.stroke()
- }
- c.restore()
-}
-let locked=null,rate=4;
-const rates=[...document.querySelectorAll('#rates button')];
-function rateUI(){
- rates.forEach((b,i)=>b.setAttribute('aria-pressed',String($('slow').checked&&rate===2**(i+1))))
-}
-rates.forEach((b,i)=>b.onclick=()=>{
- rate=2**(i+1);$('slow').checked=true;update()
-});
-$('slow').onchange=update;
-// One local undo slot. The automatic run/overview camera is not a new stance.
-let lastShot=null;
-function rememberShot(){
- lastShot={balls:q.map(o=>({...o,mark:o.mark.slice()})),id:chosen.id,
-  shots,scored,per,yaw,lowH,walkH,last:$('last').textContent}
-}
-function undoShot(){
- if(!layout||net||(!lastShot&&phase!=='stroke'))return;
- // Cancelling the wind-up must not consume the previous shot.
- if(phase==='stroke')phase='aim';
- else{
-  const s=lastShot,view=s.overview;
-  const keepAim=phase==='aim',a=keepAim?angle():0;
-  const keepWalk=phase==='walk'&&view&&
-   (chosen.id!==view.id||per!==view.per||walkH!==view.walkH||view.changed);
-  const id=keepAim||keepWalk?chosen.id:s.id;
-  q=s.balls;chosen=q.find(o=>o.id===id);
-  shots=s.shots;scored=s.scored;$('last').textContent=s.last;
-  if(keepAim)per=projectOrbit(a-yaw);
-  else if(!keepWalk)({per,yaw,lowH,walkH}=s);
-  phase=keepWalk?'walk':'aim';
-  lastShot=null
- }
- locked=fromCamera=drag=null;keys={};fast=false;
- transitioning=clock=acc=pull=flash=0;prevScore=scored;
- $('msg').textContent='';update()
-}
-function finishView(){
- locked=null;transition();
- if(scored===q.length){phase='done';update()}
- else if(chosen.dead)select(q.find(o=>!o.dead));
- else{phase='walk';per=projectOrbit(angle());yaw=0;update()}
- if(lastShot&&layout&&phase==='walk')lastShot.overview={id:chosen.id,per,walkH}
-}
-
-let dots=[],tr;
-function mini(){
- let [c,w,h]=setup(map),s=Math.min((w-22)/(2*A),(h-22)/(2*B));
- c.translate(w/2,h/2);
- function box(x,y,col){c.fillStyle=col;c.fillRect(-x,-y,2*x,2*y)}
- box(s*A+8,s*B+8,'#976e43');box(s*A+7,s*B+7,'#523826');box(s*A+3,s*B+3,'#083e34');box(s*A,s*B,'#20755e');
- for(let [x,y] of holes)dot(c,s*x,s*y,5,'#081916');
- drawForecast(c,s);
- dots=[];
- if(!chosen.dead&&!busy()){
- let a=angle(),x=chosen.x*s,y=chosen.y*s;
- c.save();c.translate(x,y);c.rotate(a);
- c.fillStyle='#ffcf80';c.beginPath();c.moveTo(-8,0);c.lineTo(-21,-5);c.lineTo(-21,5);c.fill();c.restore()
- }
- for(let o of q)if(!o.dead){
- let x=s*o.x,y=s*o.y,r=Math.max(R*s,2.7);
- dots.push({o,x:x+w/2,y:y+h/2});
- if(block?.ball===o.id)dot(c,x,y,r+3,'#ff5539');
- if(o===chosen&&!busy()){dot(c,x,y,r+3,'#ffbf57');dot(c,x,y,r+1.6,'#163730')}
- dot(c,x,y,r+.35,'#152e25');dot(c,x,y,r-.18,o.id?'#fff9df':'#ffb82c')
- }
-}
-function target(){
- let [c,w,h]=setup(tip),x=w/2,y=h/2,r=tr=Math.min(x,y)-5;
- sphere(c,x,y,r,!chosen.id,0);
- c.strokeStyle='#26312a66';c.beginPath();c.moveTo(x-r,y);c.lineTo(x+r,y);c.moveTo(x,y-r);c.lineTo(x,y+r);c.stroke();
- c.setLineDash([3,3]);c.beginPath();c.arc(x,y,r/2,0,TAU);c.stroke();c.setLineDash([]);
- dot(c,x+side*r,y-lift*r,7,'#fffae7');dot(c,x+side*r,y-lift*r,5,'#b03722');
- $('spin').textContent=[lift>.025?'Накат':lift<-.025?'Оттяжка':'',side>.025?'Правый':side<-.025?'Левый':''].filter(Boolean).join(' · ')||'Центр';
- $('offset').textContent='X '+(side*34).toFixed(1)+' мм  //  Y '+(lift*34).toFixed(1)+' мм'
-}
-function render(){
- [,W,H]=setup(scene);checkCue();refreshLine();camera();room();table();
- g.fillStyle=grad(g,W/2,H/2,hyp(W,H)*.55,'#0000','#0000','#02070665');g.fillRect(0,0,W,H);
- mini();$('height').textContent='Глаза '+Math.round((eyeZ+.9)*100)+' см'+(!free&&phase==='aim'?'  /  '+(Math.atan2(Math.sin(yaw),Math.cos(yaw))*180/pi).toFixed(2)+'°':'')
-}
-const speeds=[1.35,2.67,3.96,5.86,8];
-function speed(){
- let n=+power.value-1,k=Math.min(3,Math.floor(n));return speeds[k]+(speeds[k+1]-speeds[k])*(n-k)
-}
-function readyToAim(){return allowed()&&(phase==='walk'||phase==='aim')}
-function busy(){return !!free||!readyToAim()}
-function canPickFree(){return !!free&&readyToAim()&&!locked&&!modal()}
-function pickFree(o){
- // canPlace() is false during a stroll, even on the opening shot.
- if(!canPickFree()||!o||o.dead||!q.includes(o)||(!layout&&!shots&&o.id!==0))return;
- const a=Math.atan2(o.y-free.y,o.x-free.x);
- // Start the normal stance transition at the actual walking camera.
- prevCamera=[free.x,free.y,.78,free.a,free.pitch,F,H/2];
- transition();
- free=drag=null;keys={};chosen=o;
- per=projectOrbit(a);yaw=0;phase='aim';
- update()
-}
-function update(){
- rateUI();
- $('slow').disabled=phase==='stroke'||phase==='run'||phase==='hold';
- rates.forEach(b=>b.disabled=$('slow').disabled&&!locked);
- $('gameType').textContent=layout?' / Тренировка':' / Свободная игра';
- $('train').textContent=layout?'Расстановка':'Тренировка';
- $('repeat').hidden=!layout;
- $('home').hidden=!canPlace();
- $('reset').textContent=layout?'Вернуться в игру':'Новая игра';
- $('reset').classList.toggle('return',!!layout);
- $('repeat').disabled=$('train').disabled=phase==='stroke'||phase==='run';
- 
- $('mode').textContent=({walk:'Обзор',aim:'На прицеле',stroke:'Замах',run:locked?'Слоу-мо ×1/'+rate:'В игре',hold:'Удар завершён',done:'Стол очищен'})[phase];
- $('stats').textContent='Удары: '+shots+'　Забито: '+scored+'/'+q.length;
- $('selected').textContent=chosen.dead?'—':chosen.id?'Белый № '+chosen.id:'Жёлтый';
- $('hint').textContent=phase==='walk'?'← → Обойти стол · Колесо — высота · Клик по битку':phase==='aim'?'← → Прицел · Shift — точнее · Esc — встать':phase==='done'?'Все шары забиты!':'';
- $('stance').textContent=phase==='walk'?'К кию':'Встать';
- if(phase==='run'){$('hint').textContent='Пробел — изменить скорость игры';$('stance').textContent=fast?'Обычная скорость':'Ускорить ×4'}
- if(locked){$('hint').textContent='Пробел — вернуться к обзору';$('stance').textContent='К обзору'}
- $('stance').disabled=busy()&&phase!=='run'&&!locked;$('stance').parentNode.style.visibility=phase==='stroke'?'hidden':'visible';
- $('hit').disabled=phase!=='aim'&&!locked;
- $('hit').innerHTML=(locked?'К обзору':'Ударить')+' <kbd>Пробел</kbd>';power.disabled=busy();
- $('strength').textContent=(+power.value).toLocaleString('ru')+' '+(+power.value===1?'борт':+power.value===5?'бортов':'борта');
- netUI();
- $('roam').textContent=free?'Назад · Esc':'Прогулка · F';
- $('roam').setAttribute('aria-pressed',String(!!free));
- $('stance').hidden=!!free;
- if(free){
-  const pick=canPickFree()?(!layout&&!shots?'Клик по жёлтому — к кию':'Клик по шару — к кию'):'Тяни мышью — обзор';
-  $('hint').textContent='WASD — ходить · '+pick+' · Esc — назад';
-  $('stance').parentNode.style.visibility='visible';
-  $('mode').textContent='Прогулка';$('hit').disabled=true;
-  $('hit').textContent='Вернись к столу · Esc'
- }
- if(layout&&!net&&lastShot)$('hint').textContent+=' · R — отменить удар';
- target();render()
-}
-function stand(){
- if(net&&!allowed())return;
- if(phase==='hold'){finishView();return}
- if(locked){locked=null;transition();update();return}
- if(phase==='run'){fast=!fast;update();return}
- if(busy())return;
- transition();
- if(lastShot?.overview)lastShot.overview.changed=true;
- if(phase==='aim'){per=projectOrbit(angle());yaw=0;phase='walk'}else phase='aim';
- update()
-}
-function projectOrbit(a){
- let c=Math.cos(a),s=Math.sin(a),d=Math.min((L+Math.sign(c)*chosen.x)/(Math.abs(c)||1e-10),(M+Math.sign(s)*chosen.y)/(Math.abs(s)||1e-10));
- let x=chosen.x-d*c,y=chosen.y-d*s;
- return Math.abs(x+L)<1e-6?M+y:Math.abs(y-M)<1e-6?2*M+L+x:Math.abs(x-L)<1e-6?3*M+2*L-y:4*M+3*L-x
-}
-function move(dx,dy,fine=false){
- if(free){free.a+=dx*.005;free.pitch=clamp(free.pitch+dy*.004,-.25,1.42);render();return}
- if(busy())return;
- let f=fine?.12:1;
- if(phase==='walk'){per+=dx*.0023*f;walkH=clamp(walkH-dy*.0011,R,.9)}
- else{yaw+=dx*.00032*f;lowH=clamp(lowH-dy*.00045,R,.235)}
- render()
-}
-function pointer(el,e){let b=el.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]}
-map.onpointerdown=e=>{
- if(free?(!canPickFree()||e.button!==0||e.isPrimary===false):busy())return;
- let [x,y]=pointer(map,e),best=14,t;
- for(let a of dots){let d=hyp(x-a.x,y-a.y);if(d<best){best=d;t=a.o}}
- if(free)pickFree(t);
- else if(t&&(!canPlace()||!t.id))select(t)
-};
-function aimPoint(e){
- if(busy())return;
- let [x,y]=pointer(tip,e);x-=tip.clientWidth/2;y=tip.clientHeight/2-y;
- let d=Math.max(tr,2*hyp(x,y));side=x/d;lift=y/d;target();render()
-}
-tip.onpointerdown=e=>{tip.setPointerCapture(e.pointerId);aimPoint(e)};
-tip.onpointermove=e=>{if(tip.hasPointerCapture(e.pointerId))aimPoint(e)};
-$('center').onclick=()=>{if(!busy()){side=lift=0;update()}};
-power.oninput=update;
-document.querySelectorAll('.ticks button').forEach(b=>b.onclick=()=>{if(!busy()){power.value=b.textContent;update()}});
-scene.onwheel=e=>{
- e.preventDefault();let k=e.deltaMode?22:1;
- move(k*e.deltaX,k*e.deltaY,e.shiftKey)
-};
-let drag;
-scene.onpointerdown=e=>{
- if(e.isPrimary===false)return;
- scene.setPointerCapture(e.pointerId);
- drag={id:e.pointerId,x:e.clientX,y:e.clientY,len:0,pick:e.button===0&&canPickFree(),rev:net?.rev}
-};
-scene.onpointermove=e=>{
- if(!drag||drag.id!==e.pointerId)return;
- let x=e.clientX-drag.x,y=e.clientY-drag.y;drag.len+=hyp(x,y);drag.x=e.clientX;drag.y=e.clientY;
- if(drag.len>3)move(x,y,e.shiftKey)
-};
-scene.onpointercancel=scene.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
-scene.onpointerup=e=>{
- if(!drag||drag.id!==e.pointerId)return;
- const d=drag;drag=null;
- if(d.len+hyp(e.clientX-d.x,e.clientY-d.y)>3||d.rev!==net?.rev)return;
- if(free?!d.pick:busy())return;
- const [x,y]=pointer(scene,e),front=drawn.slice().reverse();
- // Hit the visible disk first; padding for small distant balls only on a miss.
- const a=front.find(p=>hyp(p.x-x,p.y-y)<=p.r)||
-  front.find(p=>hyp(p.x-x,p.y-y)<=9);
- if(free)pickFree(a?.o);
- else if(a&&a.o===chosen&&phase==='walk')stand();else if(a&&phase==='walk'&&!canPlace())select(a.o)
-};
-let audioCtx;
-function sound(v,hz,duration){
- if(!audioCtx||v<.04)return;
- let t=audioCtx.currentTime,a=audioCtx.createOscillator(),b=audioCtx.createGain();
- a.frequency.value=hz;a.frequency.exponentialRampToValueAtTime(hz*.48,t+duration);
- b.gain.value=Math.min(.18,v*.04);b.gain.exponentialRampToValueAtTime(.0001,t+duration);
- a.connect(b).connect(audioCtx.destination);a.start(t);a.stop(t+duration)
-}
-function fire(){
- if(free)return;
- if(phase==='aim'&&clearance(q,chosen,angle(),side,lift)){render();return}
- if(net){if(allowed()&&phase==='aim'){unlockAudio();sendMove('shoot')}return}
- if(phase==='run'||phase==='hold'){stand();return}
- if(phase!=='aim')return;
- try{audioCtx??=new AudioContext();audioCtx.resume()}catch{}
- phase='stroke';clock=0;pull=0;update()
-}
-$('hit').onclick=fire;$('stance').onclick=stand;
-$('reset').onclick=()=>{
- if(layout){free=null;leaveTraining();return}
- if(shots&&phase!=='done'&&!confirm('Расставить пирамиду заново?'))return;
- free=layout=firstAim=locked=null;transitioning=flash=0;
- q=rack();shots=scored=side=lift=0;walkH=.9;lowH=.165;power.value=4;$('msg').textContent='';$('last').textContent='Готов к разбою';select(q[0])
-};
-$('help').onclick=()=>$('manual').showModal();$('closeHelp').onclick=()=>$('manual').close();
-let keys={};
-window.onkeydown=e=>{
- if(modal()||e.ctrlKey||e.altKey||e.metaKey)return;
- if(e.code==='KeyR'&&layout&&!net){e.preventDefault();if(!e.repeat)undoShot();return}
- if(e.code==='KeyF'||(free&&e.key==='Escape')){e.preventDefault();if(!e.repeat)roam();return}
- if(/^Key[WASD]$/.test(e.code)){
-  e.preventDefault();if(!free){if(e.repeat)return;roam()}
-  keys[e.code]=true;keys.Shift=e.shiftKey;return
- }
- if(e.key.startsWith('Arrow')||e.code==='Space'||e.key==='Escape'){
- e.preventDefault();if(e.repeat)return;
- if(e.code==='Space')fire();else if(e.key==='Escape'&&phase==='aim')stand();
- else if(e.key.startsWith('Arrow')){keys[e.key]=true;move(4*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),8*((e.key==='ArrowDown')-(e.key==='ArrowUp')),e.shiftKey)}
- }
- if(e.key==='Shift')keys.Shift=true
-};
-window.onkeyup=e=>{keys[e.key]=keys[e.code]=false};
-document.addEventListener('focusin',()=>{if(modal())keys={}});
-window.onblur=()=>{keys={};drag=null};
-let lastTime=0,acc=0,prevScore=0;
-function frame(t){
- let delta=Math.min(.06,(t-lastTime)/1000);lastTime=t;
- if(flash&&t>flash){flash=0;$('msg').textContent=''}
- if(free&&!modal())walkFrame(delta);
- if(playback)replayFrame(t);
- else if(phase==='stroke'){
- clock+=delta;pull=clock<.24?.025+clock*.47:Math.max(0,.138-(clock-.24)*2.3);
- if(clock>=.30){
- if(layout)rememberShot();
- if(layout&&!shots)firstAim={id:chosen.id,per,yaw,lowH};
- if($('slow').checked){locked={x:chosen.x,y:chosen.y,a:angle()};transitioning=0}
- else transition();
- fast=false;phase='run';prevScore=scored;shots++;acc=0;
- strike(chosen,angle(),speed(),side,lift);sound(speed(),820,.064);update();
- }else render()
- }else if(phase==='run'){
- acc+=delta*(locked?1/rate:fast?4:1);let n=0,r=0,d=0;
- while(acc>=dt){
- let v=step(q);n=Math.max(n,v[0]);r=Math.max(r,v[1]);d+=v[2];acc-=dt;if(!rolling(q))break
- }
- sound(n,1450,.035);sound(r,240,.075);if(d)sound(4,110,.25);
- scored+=d;if(d)update();else render();
- if(!rolling(q)){
- for(let o of q)o.u=o.v=o.i=o.j=o.k=0;
- let count=scored-prevScore;
- $('last').textContent='Удар № '+shots+'  ·  '+speed().toFixed(2)+' м/с  ·  Забито: '+count;
- if(count){$('msg').textContent='Забито: '+count;flash=t+1500}
- if(locked){phase='hold';update()}else finishView()
- }
- }else if(!modal()){
- if(advanceView(t)||transitioning)render();
- let x=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),y=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);
- if(!free&&(x||y))move(x*delta*650,y*delta*630,keys.Shift)
- }
- requestAnimationFrame(frame)
-}
-window.onresize=()=>{update();if(editor.open)drawBoard()};
-let net=null,playback=null,queue=null,offline=null;
-const lobby=$('lobby');
-function allowed(){
- return !net||(!net.error&&!net.sending&&!queue&&!playback&&net.peer&&!net.wait&&net.win===null&&net.turn===net.me)
-}
-function netUI(){
- $('online').disabled=!net&&(layout||phase==='stroke'||phase==='run');
- if(!net)return;
- const m=net.me,w=net.win,mine=net.turn===m;
- $('gameType').textContent=' / Стол на двоих';
- $('stats').textContent='Ударов: '+shots;
- $('score').textContent=net.score[m]+' : '+net.score[1-m];
- $('peer').textContent=!net.joined?'Отправь ссылку другу':net.peer?'● Соперник за столом':'○ Ждём возвращения соперника';
- $('turn').textContent=net.error|| (playback?'Идёт удар':w!==null?(w===m?'Победа!':'Победил соперник'):!net.joined?'Стол создан':!net.peer?'Пауза':net.sending?'Отправка…':net.wait?'Шары в движении':mine?'Твой ход':'Ход соперника');
- $('again').hidden=w===null||!!playback;
- $('again').disabled=net.again[m]||net.sending||!!net.wait;
- $('again').textContent=net.again[m]?'Ждём ответа':net.again[1-m]?'Принять реванш':'Реванш';
- $('home').hidden=!canPlace();
- $('online').textContent=net.joined?'Комната':'Пригласить';
- if(!allowed()){
-  $('hit').disabled=$('stance').disabled=power.disabled=true;
-  $('hint').textContent=playback?'Удар № '+(shots+1):w!==null?'Партия завершена':!net.joined?'Пригласи друга через меню сверху':mine?'Ожидание':'Смотри прицел соперника';
-  $('mode').textContent=playback?'Удар':w!==null?'Финал':mine?'Ожидание':'Соперник'
- }
-}
-function token(){
- return Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('')
-}
-async function request(body){
- const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),8000);
- try{
-  const res=await fetch('./api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctrl.signal});
-  if(![200,409].includes(res.status))throw Error();
-  const data=await res.json();
-  if(data.error)throw Object.assign(Error(data.error),{rule:true});
-  if(!data.room)throw Error();
-  return data
- }finally{clearTimeout(timeout)}
-}
-function openLobby(){
- keys={};drag=null;
- $('create').hidden=!!net||location.protocol==='file:';
- $('exitNet').hidden=$('share').hidden=!net;
- $('notice').textContent='';
- $('lobbyInfo').textContent=net?'Ты — игрок '+(net.me+1)+'. Для возврата обнови эту вкладку. Место закреплено за этим браузером.':location.protocol==='file:'?'Для сетевой партии открой адрес запущенного сервера Клуба 68. Из локального файла доступна одиночная игра.':'Создай стол и отправь другу ссылку. Хозяин разбивает первым.';
- if(!lobby.open)lobby.showModal()
-}
-$('online').onclick=openLobby;
-$('dismiss').onclick=()=>lobby.close();
-$('copy').onclick=async()=>{
- $('invite').select();
- try{await navigator.clipboard.writeText($('invite').value);$('notice').textContent='Ссылка скопирована'}
- catch{$('notice').textContent='Нажми Ctrl+C, чтобы скопировать ссылку'}
-};
-function unlockAudio(){try{audioCtx??=new AudioContext();audioCtx.resume()}catch{}}
-async function enter(room){
- openLobby();$('notice').textContent='Подключение…';
- $('create').disabled=$('dismiss').disabled=true;lobby.oncancel=e=>e.preventDefault();
- try{
-  let key=room&&localStorage.getItem('club68:'+room)||token();
-  if(room)localStorage.setItem('club68:'+room,key);
-  const d=await request({op:room?'join':'create',room,token:key});
-  localStorage.setItem('club68:'+d.room,key);
-  history.replaceState(null,'','#table='+d.room);
-  $('invite').value=location.href;
-  free=null;offline={q,chosen,phase,per,yaw,shots,scored,side,lift,power:power.value,slow:$('slow').checked,forecast:forecast.checked,last:$('last').textContent};
-  forecast.checked=true;$('slow').checked=false;flash=pull=transitioning=0;$('msg').textContent='';
-  document.body.classList.add('net');$('duel').hidden=false;
-  net={key};settle(d);
-  if(room||d.joined)lobby.close();else openLobby();
-  poll(net)
- }catch(e){
-  $('notice').textContent=e.rule?e.message:'Нет связи с игровым сервером. Проверь адрес и доступ к хранилищу браузера.'
- }finally{$('create').disabled=$('dismiss').disabled=false;lobby.oncancel=null}
-}
-$('create').onclick=()=>{unlockAudio();enter(null)};
-$('exitNet').onclick=()=>{
- if(net.win===null&&net.joined&&!confirm('Выйти? Соперник будет ждать твоего возвращения по ссылке.'))return;
- free=net=playback=queue=null;history.replaceState(null,'',location.pathname+location.search);
- lobby.close();document.body.classList.remove('net');$('duel').hidden=true;$('online').textContent='По сети';
- ({q,chosen,phase,per,yaw,shots,scored,side,lift}=offline);
- power.value=offline.power;$('slow').checked=offline.slow;forecast.checked=offline.forecast;$('last').textContent=offline.last;
- pull=transitioning=flash=0;$('msg').textContent='';update()
-};
-function aimData(){return {skin,side,lift,id:chosen.id,x:chosen.x,y:chosen.y,angle:angle(),close:phase==='aim'}}
-function sendMove(op){
- if(!net||queue||net.sending||playback)return;
- queue={op,rev:net.rev,...(op==='shoot'?{...aimData(),power:+power.value,side,lift}:{})};
- net.sending=true;update();
- if(!net.active){clearTimeout(net.timer);poll(net)}
-}
-$('again').onclick=()=>sendMove('again');
-function settle(d){
- const last=d.last;
- Object.assign(net,d,{sending:false,error:'',view:null});playback=null;
- q=d.q;shots=d.shots;scored=q.filter(o=>o.dead).length;side=lift=pull=0;if(!free){keys={};drag=null}
- const o=q.find(o=>!o.dead&&o.id===last?.id)||q.find(o=>!o.dead)||q[0];
- $('last').textContent=!last?'Разбой жёлтым из дома':'№ '+shots+' · '+(last.me===d.me?'Ты':'Соперник')+' · '+(!last.contact?'Нет касания · штраф':last.drops?'Забито: '+last.drops:'Мимо');
- $('msg').textContent=d.win!==null?(d.win===d.me?'Победа!':'Победа соперника'):'';flash=0;
- transition();select(o);
- if(!shots){per=projectOrbit(0);power.value=4;update()}
- if(d.aim&&watch(d.aim))update()
-}
-// Observer only. Interpolate around the rectangular rail in walk mode,
-// and along the short angular arc at the cue. Never queue stale turns.
-const aimPeriod=100;
-function advanceView(t){
- const v=net?.view;
- if(!v||!v.moving||playback||net.turn===net.me)return false;
- const k=clamp((t-v.start)/v.duration,0,1);
- const pos=v.from+v.delta*k;
- yaw=0;
- if(v.close){
-  per=projectOrbit(pos);
-  yaw=pos-angle()
- }else per=pos;
- if(k===1)v.moving=false;
- return true
-}
-function watch(a){
- if(!a||net.win!==null||playback||!net.peer||net.turn===net.me){
-  net.view=null;return false
- }
- const styleChanged=guestSkin!==a.skin||side!==a.side||lift!==a.lift;
- guestSkin=a.skin??0;side=a.side??0;lift=a.lift??0;
- const now=performance.now(),v=net.view;
- const changed=chosen.id!==a.id||chosen.x!==a.x||chosen.y!==a.y||phase!==(a.close?'aim':'walk');
- if(!v||changed){
-  transition();
-  chosen=q.find(o=>o.id===a.id);chosen.x=a.x;chosen.y=a.y;
-  per=projectOrbit(a.angle);yaw=0;phase=a.close?'aim':'walk';
-  if(a.close)yaw=a.angle-angle();
-  net.view={close:a.close,target:a.angle,received:now,interval:aimPeriod,moving:false};
-  return true
- }
- // Repeated snapshots must not restart a blend or trigger a full UI redraw.
- v.interval=.75*v.interval+.25*clamp(now-v.received,aimPeriod,220);
- v.received=now;
- if(a.angle===v.target)return styleChanged;
- advanceView(now);
- const from=a.close?angle():per,to=a.close?a.angle:projectOrbit(a.angle);
- const period=a.close?TAU:lap,d=to-from;
- Object.assign(v,{target:a.angle,from,delta:d-period*Math.round(d/period),
-  start:now,duration:v.interval*1.25,moving:true});
- return styleChanged
-}
-function replay(d){
- const a=d.last;guestSkin=a.skin??0;
- net.view=null;
- playback={d,start:performance.now(),ticks:0,fired:false};
- chosen=q.find(o=>o.id===a.id);chosen.x=a.x;chosen.y=a.y;
- per=projectOrbit(a.angle);yaw=0;yaw=a.angle-angle();phase='stroke';
- side=a.side;lift=a.lift;power.value=a.power;pull=0;if(!free){keys={};drag=null}
- transition();update()
-}
-function replayFrame(t){
- const b=playback,a=b.d.last,elapsed=Math.max(0,(t-b.start)/1000);
- if(elapsed<.3){pull=elapsed<.24?.025+elapsed*.47:Math.max(0,.138-(elapsed-.24)*2.3);render();return}
- if(!b.fired){
-  b.fired=true;phase='run';transition();strike(chosen,a.angle,a.speed,a.side,a.lift);sound(a.speed,820,.064);update()
- }
- const end=Math.min(a.steps,Math.floor((elapsed-.3)/dt));
- let n=0,r=0,h=0;
- while(b.ticks<end){const v=step(q);n=Math.max(n,v[0]);r=Math.max(r,v[1]);h+=v[2];b.ticks++}
- sound(n,1450,.035);sound(r,240,.075);if(h)sound(4,110,.25);
- if(b.ticks>=a.steps){b.d.wait=0;settle(b.d)}else render()
-}
-async function poll(s){
- if(net!==s||s.active)return;
- s.active=true;
- const sent=performance.now();
- const cmd=queue||{op:'poll',rev:s.rev,...(allowed()?{aim:aimData()}:{})};queue=null;
- try{
-  const d=await request({...cmd,room:s.room,token:s.key});
-  if(net!==s)return;
-  if(!playback){
-   if(cmd.op!=='poll')s.sending=false;
-   s.error='';
-   if(d.rev!==s.rev){
-    if(editor.open)editor.close();
-    if(d.last&&d.shots===shots+1&&d.rev===s.rev+1)replay(d);
-    else settle(d)
-   }else{
-    const joined=!s.joined&&d.joined;
-    const change=joined||s.peer!==d.peer||!!s.wait!==!!d.wait||s.again.join()!=d.again.join()||s.failed||cmd.op!=='poll';
-    Object.assign(s,d);s.failed=false;
-    if(joined&&lobby.open)lobby.close();
-    if(watch(d.aim)||change)update()
-   }
-  }
- }catch(e){
-  if(net!==s)return;
-  if(cmd.op!=='poll')s.sending=false;
-  s.view=null;s.failed=true;s.error=e.rule?e.message:'Связь потеряна · подключаюсь…';update()
- }finally{
-  s.active=false;
-  // Target 10 Hz including HTTP time, one outstanding request per client.
-  const delay=Math.max(15,aimPeriod-(performance.now()-sent));
-  if(net===s)s.timer=setTimeout(()=>poll(s),queue?0:s.error?1500:playback?850:
-   !s.peer?900:s.win!==null||document.hidden?500:delay)
- }
-}
-
-select(chosen);requestAnimationFrame(frame);
-const invitation=/^#table=([a-f0-9]{24})$/.exec(location.hash);
-if(invitation&&location.protocol!=='file:')enter(invitation[1]);
-</script></html>
+<dialog id="case">
+  <div class="row"><h2>Кии · 160 см</h2><button class="icon" aria-label="Закрыть" data-icon="close" id="shut"></button></div>
+  <p>Выбери готовую отделку. Отдельные детали можно настроить в разделе «Персонаж и кий».</p><div id="woods"></div>
+</dialog>
+<output id="fps" hidden></output>
+<dialog id="video" aria-labelledby="videoTitle">
+  <div class="row"><h2 id="videoTitle">Графика</h2><button id="closeVideo" data-icon="close" class="icon" aria-label="Закрыть"></button></div>
+  <h3>Качество 3D</h3>
+  <div class="switch" id="quality" role="group" aria-label="Качество 3D">
+    <button data-quality="auto">Авто</button><button data-quality="eco">Эко</button>
+    <button data-quality="normal">Среднее</button><button data-quality="high">Высокое</button>
+  </div>
+  <p id="qualityHelp"></p>
+  <div class="row">
+    <b>Лимит кадров в игре</b>
+    <div class="switch" id="frameCap" role="group" aria-label="Лимит кадров в игре">
+      <button data-rate="30">30</button><button data-rate="60">60</button>
+    </div>
+  </div>
+  <label><input id="numberAssist" type="checkbox" checked>Поворачивать номера к камере после остановки</label>
+  <label><input id="fpsToggle" type="checkbox">Показывать FPS и разрешение 3D</label>
+  <div class="row"><span id="renderSize"></span><button class="primary" id="applyVideo">Готово</button></div>
+</dialog>
+<dialog id="manual">
+  <div class="row"><h2>Как играть</h2><button id="closeHelp" data-icon="close" class="icon" aria-label="Закрыть"></button></div>
+  <h3>Подойди к столу</h3>
+  <p>Ходи с помощью <kbd>WASD</kbd>. Зажми <kbd>Shift</kbd> для медленного шага. Смотри вокруг движением мыши без зажатия кнопок. <kbd>Tab</kbd> освобождает курсор для карты и кнопок, повторное нажатие возвращает обзор. На телефоне используй экранные стрелки и проведи пальцем для обзора.</p>
+  <p>Нажми на шар на столе или карте. Направление удара идёт от тебя к шару. Для разбоя выбирай жёлтый. До первого удара его можно переставить кнопкой «Поставить в доме».</p>
+  <h3>Прицелься и ударь</h3>
+  <p>Тяни мышью или нажимай стрелки для подстройки. <kbd>Shift</kbd> повышает точность. Вертикальное движение меняет высоту камеры. У борта игрок сам приподнимает кий и подбирает длину замаха. Если кий упирается в шар или не достаёт, нажми <kbd>Esc</kbd> и зайди с другого борта.</p>
+  <p>На большом шаре выбери точку удара. Сверху — накат, снизу — оттяжка, по бокам — винт. Установи силу и нажми <kbd>Пробел</kbd>. После удара или выхода из прицела мышь сразу управляет обзором.</p>
+  <p>Если игра тормозит, нажми <kbd>Tab</kbd> и открой «Графика». Режим «Эко» и лимит 30 кадров в секунду снижают нагрузку.</p>
+  <h3>В зале</h3>
+  <p>Подойди к дивану или барному стулу и нажми <kbd>E</kbd>, чтобы сесть. Смотри в сторону нужной подушки. Чтобы встать, снова нажми <kbd>E</kbd> или начни идти.</p>
+  <p>У барной стойки нажми <kbd>Q</kbd>, чтобы взять виски со льдом. Води мышью по кругу, чтобы покрутить стакан. ЛКМ делает глоток, повторное <kbd>Q</kbd> ставит стакан на стойку. На телефоне нажимай подсказки и води пальцем по кругу.</p>
+  <p><kbd>T</kbd> меняет вид от первого или третьего лица. <kbd>C</kbd> запускает и останавливает анимацию курения. Забитые шары скатываются в лоток под коротким бортом со стороны разбоя.</p>
+  <p><kbd>V</kbd> в сети включает вид глазами соперника. Нажми ещё раз, чтобы вернуться. В свой ход «Траектории» показывают первый контакт на сукне и на карте. Освещение общее для обоих игроков.</p>
+  <p>В одиночной игре «Траектории» дают полный прогноз на карте. Пробел ускоряет движение шаров или выводит из слоу-мо. В тренировке <kbd>R</kbd> отменяет последний удар. Расстановка и повтор доступны в меню <strong>•••</strong>.</p>
+</dialog>
+</body></html>

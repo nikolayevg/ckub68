@@ -1,0 +1,21 @@
+{
+  "name": "club68",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node test.cjs && node tests/models.mjs",
+    "test:all": "npm test && npm run test:browser",
+    "test:browser": "node tests/browser.cjs",
+    "models": "node tools/models.cjs",
+    "build": "node tools/build.cjs",
+    "portable": "node tools/build.cjs --portable"
+  },
+  "devDependencies": {
+    "@fontsource-variable/manrope": "5.3.2",
+    "@fontsource-variable/oswald": "6.0.1",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0",
+    "three": "0.188.0"
+  }
+}

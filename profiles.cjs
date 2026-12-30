@@ -1,0 +1,40 @@
+'use strict';
+// Only variant indices cross the wire. No names, colours or asset URLs from peers.
+const options = {
+  face: ['Лука', 'Марат', 'Ник'],
+  tone: ['#de976f','#f4bd96','#bb704c','#85432b','#583120'],
+  hair: ['Квифф','Кроп','Кудри','Шапка'],
+  dye: ['#2b2022','#60382a','#cd8843','#dfc89f','#b2b1ad','#753841'],
+  beard: ['Без бороды','Усы','Борода'],
+  glasses: ['Без очков','Тёмные','Круглые'],
+  earring: ['Без серёг','Серьги'],
+  top: ['Бомбер 68','Жилет','Олимпийка','Футболка'],
+  color: ['#197661','#ab3536','#264e92','#242535','#8c583d','#e3ad49','#ae89bd'],
+  pants: ['Чиносы','Карго','Спортивные'],
+  wash: ['#20293a','#4c627a','#625745','#17181f','#c4ac87'],
+  shoes: ['Кеды','Лоферы','Хайтопы'],
+  shaft: ['Стандарт','Клён','Ясень','Бук','Карбон'],
+  butt: ['Стандарт','Орех','Эбен','Палисандр','Нефрит'],
+  wrap: ['Стандарт','Табак','Графит','Бордо','Ель'],
+  metal: ['Стандарт','Латунь','Платина','Золото','Бирюза'],
+};
+const woods = [
+  ['Орех и латунь','#e0b371','#744125','#241718','#e7ba66','#fff1c6'],
+  ['Эбен и платина','#cbc1a7','#27252b','#14151a','#d2d7de','#7dacbd'],
+  ['Палисандр и рубин','#dea270','#772736','#311720','#f0c083','#fae2cf'],
+  ['Графит и нефрит','#515b61','#123e3c','#101d20','#64d8bf','#e2f5e1']
+];
+function appearance(source){
+  const result = {};
+  for(const key of Object.keys(options)){
+    const n=source?.[key];
+    result[key]=Number.isInteger(n)&&n>=0&&n<options[key].length ? n : 0;
+  }
+  return result;
+}
+const skinId = v => Number.isInteger(v)&&v>=0&&v<woods.length ? v : 0;
+const themeId = v => v==='day' ? 'day' : 'night';
+function finishFor(skin,look){
+  return ['shaft','butt','wrap','metal','metal'].map((key,i)=>woods[look[key]?look[key]-1:skin][i+1]);
+}
+module.exports={appearance,options,woods,skinId,themeId,finishFor};
