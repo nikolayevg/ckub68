@@ -54,3 +54,126 @@ const hard=bounce(.042,8),slow=bounce(.042,1.35),mid=bounce(.6,8);
 ok(near(hard[0],.0315)&&hard[1]<0&&Math.abs(hard[1])<8,'strong jaw');
 ok(near(slow[0],.034)&&near(mid[0],.034)&&near(mid[1],-6.32),'slow jaw and rigid rail');
 console.log('PASS: cue, obstruction, spin, skin, soft jaws and rails');
+
+const assert=require('node:assert/strict');
+const {step,copyBalls,strike,dt}=require('./physics.cjs');
+const {startPlace,readWalk,walkSpeed,walk,clear,seats,barSpots,seatChoice,barChoice,holdTime}=require('./movement.cjs');
+const {appearance,finishFor}=require('./profiles.cjs');
+const {clean}=require('./game.cjs');
+assert.equal(goal.q[1].pocket,3);
+assert(Number.isFinite(goal.q[1].potted));
+const pose=startPlace();
+assert(clear(pose.x,pose.y));
+const safe=readWalk({x:0,y:0,a:NaN,walking:true,smoke:1e6},pose);
+assert.equal(safe.x,pose.x);
+assert.equal(safe.smoke,-1);
+assert.equal(safe.walking,false);
+for(const [direction,previous] of [[1,1.64],[-1,1.33],[0,1.16]]){
+ for(const slow of [false,true]){
+  const speed=walkSpeed(direction,slow);
+  assert(near(speed,previous*1.5*(slow?.44:1)));
+  assert.equal(readWalk({...pose,walking:true,speed},pose).speed,speed);
+ }
+}
+assert.equal(readWalk({...pose,walking:true,speed:100},pose).speed,walkSpeed(1));
+const walker={...pose};
+for(let n=0;n<100;n++)walk(walker,.016,.005);
+assert(clear(walker.x,walker.y)&&walker.x< -2.2&&walker.y>.49);
+const styled=appearance({hair:3,face:2,top:2,shaft:1,metal:4,glasses:-1,beard:10});
+assert.equal(styled.glasses,0);
+assert.equal(styled.beard,0);
+assert.equal(finishFor(2,styled)[0],finishFor(0,appearance())[0]);
+assert.equal(finishFor(2,styled)[4],finishFor(3,appearance())[4]);
+const p1='1'.repeat(48),p2='2'.repeat(48);
+const duel=call({op:'create',token:p1,theme:'day'});
+const owner={room:duel.room,token:p1},guest={room:duel.room,token:p2};
+const joined=call({op:'join',...guest});
+assert.equal(joined.theme,'day');
+const actor={...pose,walking:true,speed:walkSpeed(0),left:1,forward:0,smoke:1.24,look:styled,skin:3};
+const command={op:'poll',rev:duel.rev,...owner,actor,theme:'night'};
+call(command);
+const seen=call({...guest,op:'poll',rev:duel.rev});
+assert.equal(seen.theme,'night');
+assert.equal(seen.actor.left,1);
+assert(near(seen.actor.speed,1.74));
+assert.equal(seen.actor.skin,3);
+assert.equal(seen.actor.smoke,1.24);
+assert.deepEqual(seen.actor.look,styled);
+assert(!('q' in seen));
+// Each cushion can be reached from a walkable position, including the
+// middle one across the coffee table. Stools leave five standing spaces.
+assert.equal(seats.length,18);
+assert.equal(seats.filter(s=>s.bar>=0).length,6);
+assert.equal(barSpots.filter(s=>s.standing).length,5);
+assert.equal(seatChoice(pose),-1);
+assert.equal(barChoice(pose),-1);
+for(const [id,s] of seats.entries()){
+ const p={...pose,x:s.x,y:s.bar>=0?-2.68:Math.sign(s.y)*3.35,a:s.bar>=0?-Math.PI/2:-s.a};
+ assert(clear(p.x,p.y),'blocked approach to seat '+id);
+ assert.equal(seatChoice(p),id);
+ assert.notEqual(seatChoice(p,id),id);
+ const seated=readWalk({...p,seat:id,walking:true,drink:1},pose);
+ assert.equal(seated.seat,id);
+ assert(!seated.walking);
+ assert.equal(seated.bar,s.bar);
+ assert.equal(seated.drink,s.bar>=0?1:-1);
+}
+for(const [id,s] of barSpots.entries()){
+ if(!s.standing)continue;
+ const p={...pose,x:s.x,y:s.y};
+ assert(clear(p.x,p.y));
+ assert.equal(barChoice(p),id);
+ assert.equal(readWalk({...p,drink:holdTime},pose).bar,id);
+}
+for(const seat of [-5,NaN,'0',18,null,[],0,1.25]){
+ const far=readWalk({...pose,seat,drink:1,bar:0},pose);
+ assert.equal(far.seat,-1);
+ assert.equal(far.drink,-1);
+}
+const stool={...actor,x:seats[0].x,y:-2.7,seat:0,drink:holdTime,bar:0,
+ swirl:{phase:'hold',x:.41,y:-.39,angle:2.81,speed:7.8,sips:1}};
+call({...command,actor:stool,aim:shot});
+const conflict=call({...command,...guest,actor:stool});
+assert.equal(conflict.busySeat,0);
+assert.equal(conflict.actor.seat,0);
+assert.equal(conflict.actor.smoke,-1);
+assert.equal(conflict.aim,null);
+assert.deepEqual(conflict.actor.swirl,stool.swirl);
+deny({...shot,...owner,actor:stool,rev:duel.rev});
+const resumed=call({...owner,op:'join'});
+assert.equal(resumed.self.seat,0);
+assert.equal(resumed.self.drink,-1);
+call({...command,actor});
+assert.equal(call({...command,...guest,actor:stool}).busySeat,undefined);
+call({...guest,op:'leave'});
+assert.equal(call({...command,actor:stool}).busySeat,undefined);
+assert.equal(call({...guest,op:'join'}).self.seat,-1);
+const counter={...stool,seat:-1,x:0,y:-3.31,bar:5};
+call({...command,actor:counter});
+assert.equal(call({...command,...guest,actor:counter}).busyBar,5);
+const clamped=readWalk({...counter,swirl:{x:Infinity,y:-20,sips:46,speed:-600,angle:NaN}},pose);
+assert.deepEqual(clamped.swirl,{phase:'hold',x:0,y:-1,sips:3,speed:-10.6,angle:0});
+console.log('PASS: 18 separate seats, bar proximity, drink ownership, release and recovery');
+const match=call({...shot,...owner,actor,rev:duel.rev,skin:3});
+const active=call({...guest,op:'join'});
+assert(active.opening&&active.wait>0);
+assert.deepEqual(match.last.look,styled);
+const replica=copyBalls(active.opening),hit=match.last;
+const source=replica.find(o=>o.id===hit.id);
+strike(source,hit.angle,hit.speed,hit.side,hit.lift);
+for(let n=0;n<hit.steps;n++)step(replica);
+assert(dt*hit.steps>0);
+for(const o of replica){
+ const expected=match.q.find(b=>b.id===o.id);
+ assert.equal(o.x,expected.x);
+ assert.equal(o.y,expected.y);
+ assert.deepEqual(o.orientation,expected.orientation);
+ assert(Math.abs(Math.hypot(...o.orientation)-1)<1e-8);
+}
+call({...guest,op:'leave'});
+assert(!call({...owner,op:'poll',rev:match.rev}).peer);
+call({...owner,op:'leave'});
+assert.equal(call({...guest,op:'join'}).me,1);
+clean(Date.now()+2*60*60*1000+1000);
+assert(!tables.has(duel.room));
+console.log('PASS: appearance, walk constraints, theme, pocket paths, mid-shot replay, room retention');
