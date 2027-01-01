@@ -4,9 +4,11 @@
   "type": "module",
   "scripts": {
     "start": "node server.cjs",
-    "test": "node test.cjs && node tests/models.mjs",
+    "test": "node test.cjs && node tests/models.mjs && node tests/eight.cjs && node tests/forecast.mjs",
     "test:all": "npm test && npm run test:browser",
     "test:browser": "node tests/browser.cjs",
+    "test:mouse": "npm run portable && node tests/mouse.cjs",
+    "test:pool": "npm run portable && node tests/eight-browser.cjs && node tests/eight-network.cjs",
     "models": "node tools/models.cjs",
     "build": "node tools/build.cjs",
     "portable": "node tools/build.cjs --portable"

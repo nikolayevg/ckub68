@@ -5,9 +5,9 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Air, lights } from './air.js';
-import { R, contactTime, clamp, hyp, pi, rack, lineOfCue, tilt } from '../physics.cjs';
+import {poolTable} from "./pool-table.js";
+import { pool, worldPoint, R, contactTime, clamp, hyp, pi, rack, lineOfCue, tilt } from './table.js';
 import { Avatar, BED, EYE, leanForPitch, attachParts } from './avatar.js';
-import { BallReturn } from './returns.js';
 import { BallPrint, numberAtlas } from './ball-print.js';
 import { FinishPass, Lighting } from './lighting.js';
 import { Bar, LoungeMotion } from './lounge.js';
@@ -58,16 +58,10 @@ function shadow(geometry,opacity){
   return new Mesh(geometry,material);
 }
 
-function contactShadow(shade,position,falling){
-  const {x,y,z}=position;
-  // The return tray has a second, slightly inclined felt bed in Mechanisms.blend.
-  const tray=falling&&x<-1.989&&Math.abs(z)<.714;
-  const aboveLip=clamp((y-BED+R)/(2*R),0,1);
-  shade.visible=tray||aboveLip>0;
-  if(!shade.visible)return;
-  shade.rotation.x=tray?-.035:0;
-  shade.position.set(x+.002,tray?y-R+.0015:BED+.00094,z+.002);
-  shade.material.uniforms.amount.value=tray?.69:.76*ease(aboveLip);
+function contactShadow(shade,{x,z}){
+  shade.visible=true;
+  shade.position.set(x+.002,BED+.00094,z+.002);
+  shade.material.uniforms.amount.value=.76;
 }
 
 function walkingView(p,aspect,third=false){
@@ -138,7 +132,6 @@ export class Club {
     this.lights=new Lighting(this.scene,renderer);
     this.pass=new FinishPass(renderer,this.lights);
     this.camera=new PerspectiveCamera(55,1,.014,45);
-    this.returns=new BallReturn(mechanism);
     this.previewBalls=rack();
     this.menuZoom=0;
     this.menuOffset=0;
@@ -182,16 +175,10 @@ export class Club {
     this.bar=new Bar(hall.scene,m=>this.lights.material(m),player.animations);
     this.moving.add(this.bar.group);
     this.lounge=[new LoungeMotion(player.animations),new LoungeMotion(player.animations)];
+    const right=poolTable(hall.scene);
     this.fixed.add(prepared(hall.scene));
+    right.traverse(o=>{if(o.isMesh)o.castShadow=true});
     get('MatchTable').traverse(o=>{if(o.isMesh)o.castShadow=true});
-    const returns=prepared(mechanism.scene.getObjectByName('BallReturn'),true);
-    this.fixed.add(returns);
-    for(const side of [-1,1]){
-      const copy=returns.clone();
-      copy.position.x=5.22*side;
-      copy.rotation.y=pi/2;
-      this.fixed.add(copy);
-    }
     attachParts(player.scene,'Player');
     this.actors=Array.from({length:2},()=>{
       const avatar=new Avatar(player,this.cue,shadow(disc,.81),m=>this.lights.material(m,true));
@@ -256,6 +243,9 @@ export class Club {
     const cam=this.camera;
     const third=state.third&&!state.watching&&!actor.aim;
     const target=gameView(actor,cam.aspect,third);
+    if(actor.aim&&pool){
+      [target.x,target.y]=worldPoint(target.x,target.y);target.a-=pi/2;
+    }
     this.closeToWall=target.hideBody;
     const resting=actor.seat>=0||actor.drink>=0;
     const kind=(state.watching?'guest':'own')+(actor.aim?'cue':third?(resting?'lounge':'rear'):'walk');
@@ -285,6 +275,7 @@ export class Club {
     this.previous=trace;
     for(const child of this.lines.children)child.geometry.dispose();
     this.lines.clear();
+    this.lines.position.x=pool?5.22:0;this.lines.rotation.y=pool?pi/2:0;
     if(!trace)return;
     const add=(pts,color)=>{
       const geometry=new BufferGeometry();
@@ -292,11 +283,7 @@ export class Club {
       this.lines.add(new Line(geometry,this.lineMats[color]));
     };
     for(const {points,gold} of trace.paths)add(points,gold?0:1);
-    add(Array.from({length:49},(_,i)=>[trace.end[0]+R*Math.cos(pi*i/24),trace.end[1]+R*Math.sin(pi*i/24)]),0);
-  }
-
-  drop(b){
-    this.returns.drop(b);
+    if(trace.end)add(Array.from({length:49},(_,i)=>[trace.end[0]+R*Math.cos(pi*i/24),trace.end[1]+R*Math.sin(pi*i/24)]),0);
   }
 
   balls(q,aim,highlight,menu,dt){
@@ -308,29 +295,27 @@ export class Club {
     const screen=new Vector3();
     for(const b of q){
       const {ball,shade,print}=this.ballModels[b.id];
-      if(b.dead){
-        const moving=this.returns.items.get(b.id);
-        if(moving&&!moving.waiting){
-          ball.visible=true;
-          ball.position.copy(moving.position);
-          ball.quaternion.copy(moving.quaternion);
-          print.update(camera,this.canvas.height,moving.slot===null,this.numberAssist,dt);
-          contactShadow(shade,ball.position,true);
-        }
-        continue;
-      }
+      if(b.dead)continue;
       // The pre-shot position is only a preview. At contact the physical ball leads.
       const {x,y}=aim?.id===b.id&&!(aim.stroke>=contactTime)?aim:b;
       ball.visible=true;
-      ball.position.set(x,BED+R,y);
+      const active=pool&&!menu;
+      const [wx,wy]=active?worldPoint(x,y):[x,y];
+      const radius=active?R:.034;
+      ball.position.set(wx,BED+radius,wy);
+      ball.scale.setScalar(radius/.034);
+      print.style(active,radius);
+      shade.scale.set(radius*1.79,1,radius*1.79);
       ball.quaternion.fromArray(b.orientation);
+      if(active)ball.rotateOnWorldAxis(new Vector3(0,1,0),pi/2);
       print.update(camera,this.canvas.height,b.u||b.v||b.i||b.j||b.k,!menu&&this.numberAssist,dt,
         aim?.id===b.id&&this.cameraMode.endsWith('cue'));
-      contactShadow(shade,ball.position,false);
+      contactShadow(shade,ball.position);
       if(menu)continue;
       if(highlight===b.id){
         this.ring.visible=true;
-        this.ring.position.set(x,BED+.0021,y);
+        this.ring.position.set(wx,BED+.0021,wy);
+        this.ring.scale.setScalar(radius/.034);
       }
       screen.copy(ball.position).applyMatrix4(camera.matrixWorldInverse);
       const depth=-screen.z;

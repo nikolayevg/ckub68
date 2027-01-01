@@ -106,6 +106,13 @@ async function offline(browser){
   await p.click('#night');
   await p.click('#solo');
   await p.locator('#crosshair.over').waitFor();
+  await cursor(p);
+  assert(await p.locator('#crosshair').isHidden());
+  assert.equal(await p.locator('#scene').evaluate(el=>getComputedStyle(el).cursor),'default');
+  await p.mouse.click(640,400,{button:'right'});
+  assert.equal(await p.textContent('#msg'),'Кий намелен');
+  await press(p,'Tab');
+  await look(p);
   // Leave aim entered from the free cursor. A delayed unlock event from
   // the browser must not switch the returned camera back to cursor mode.
   await selectYellow(p);
@@ -126,8 +133,14 @@ async function offline(browser){
   await capture(p,'third');
   await p.mouse.click(640,400);
   await mode(p,'Прицел');
+  const offset=await p.textContent('#offset');
+  await p.click('#tip',{button:'right',position:{x:12,y:15}});
+  assert.equal(await p.textContent('#offset'),offset);
+  assert.notEqual(await p.textContent('#msg'),'Кий намелен');
+  assert(await p.locator('#chalk').isHidden());
+  assert((await p.locator('#powerBox').boundingBox()).x>640);
   await p.click('#forecast');
-  await p.waitForFunction(()=>document.getElementById('legend').textContent==='Прогноз');
+  await p.waitForFunction(()=>document.getElementById('legend').textContent==='До касания');
   await p.click('#hit');
   await mode(p,'Шары в игре');
   await look(p);
@@ -158,6 +171,7 @@ async function offline(browser){
   await press(p,'KeyR');
   await mode(p,'Прицел');
   assert.match(await p.textContent('#stats'),/Удары 0/);
+  assert.equal(await p.getAttribute('#leather','data-wear'),'0');
   await press(p,'KeyF');
   await mode(p,'Прогулка');
   await look(p);
@@ -167,7 +181,7 @@ async function offline(browser){
   await mode(p,'Прогулка');
   assert.equal(await p.textContent('#gameType'),'Свободная игра');
   assert.match(await p.textContent('#stats'),/Удары 1/);
-  // A repeatable solo pot into the far corner, followed through to the tray.
+  // A repeatable solo pot into the far corner.
   await cursor(p);
   await p.click('#menuButton');
   await p.click('#practice');
@@ -235,10 +249,13 @@ async function mobile(browser){
   await p.tap('#solo');
   await p.locator('#joystick').waitFor();
   await capture(p,'touch-walk');
+  await p.tap('#touchChalk');
+  assert.equal(await p.textContent('#msg'),'Кий намелен');
   await p.touchscreen.tap(195,422);
   await mode(p,'Прицел');
   await paused(590);
   await capture(p,'touch-aim');
+  assert(await p.locator('#chalk').isHidden());
   await p.tap('#hit');
   await mode(p,'Шары в игре');
   await p.setViewportSize({width:844,height:390});
@@ -325,8 +342,18 @@ async function network(browser,base){
   await a.keyboard.up('KeyD');
   await until(()=>!room.actors[0].walking,'stop');
   await capture(b,'spectator-walk');
+  room.wear[0]=6;
+  await a.waitForSelector('#chalk.dry');
+  await a.mouse.click(640,400,{button:'right'});
+  await until(()=>room.wear[0]===0,'server chalk');
+  await a.waitForSelector('#chalk:not(.dry)');
   await selectYellow(a);
   await until(()=>room.aim?.close,'aim');
+  room.wear[0]=4;
+  await a.mouse.click(640,400,{button:'right'});
+  await paused(300);
+  assert.equal(room.wear[0],4);
+  room.wear[0]=0;
   await paused(670);
   await capture(a,'host-aim');
   await capture(b,'guest-aim');
@@ -411,9 +438,11 @@ async function network(browser,base){
   const browser=await chromium.launch({channel,headless:true,args:['--enable-unsafe-swiftshader']});
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-    await offline(browser);
-    await mobile(browser);
-    await network(browser,'http://127.0.0.1:'+server.address().port+'/');
+    const part=process.env.CLUB_SUITE;
+    if(part)assert(['offline','mobile','network'].includes(part),'Unknown CLUB_SUITE');
+    if(!part||part==='offline')await offline(browser);
+    if(!part||part==='mobile')await mobile(browser);
+    if(!part||part==='network')await network(browser,'http://127.0.0.1:'+server.address().port+'/');
   }catch(e){
     for(const [i,ctx] of browser.contexts().entries()){
       const p=ctx.pages()[0];

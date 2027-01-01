@@ -1,5 +1,5 @@
 import {CanvasTexture, Euler, Matrix3, Matrix4, Quaternion, Vector2, Vector3} from 'three';
-import {R, clamp} from '../physics.cjs';
+import {paint,R, clamp} from './table.js';
 
 // One atlas for the entire table, including the tray. Project the top
 // hemisphere's Blender lettering once. No font downloads or per-frame text.
@@ -40,7 +40,7 @@ const coverage=`
   vec3 ray=normalize(-vViewPosition);
   float along=dot(ballCentre,ray);
   vec3 axis=ray*along-ballCentre;
-  float radius=`+R+`;
+  float radius=ballRadius;
   float distanceToAxis=length(axis);
   float width=max(.000001,length(vec2(dFdx(distanceToAxis),dFdy(distanceToAxis))));
   float coverage=clamp(.5+(radius-distanceToAxis)/width,0.,1.);
@@ -60,9 +60,11 @@ const lettering=`
   vec2 uv=atlasCell+clamp(.5+.5*spot,.015,.985)*.25;
   float digit=smoothstep(.15,.83,texture2D(numberMask,uv).r);
   vec3 enamel=gl_FragColor.rgb;
+  if(poolKind>1.5 && poolKind<2.5)enamel=mix(enamel,vec3(.96,.95,.90),smoothstep(.535,.56,abs(n.y)));
+  if(poolKind>.5)mask=poolKind>2.5?0.:mask;
   vec3 ink=vec3(.026,.030,.045)+enamel*(.075+.13*smoothstep(.7,1.,enamel.b));
   vec3 paper=mix(vec3(1.,.992,.957),min(vec3(1.),enamel),.26);
-  gl_FragColor.rgb=mix(enamel,mix(ink,paper,digit),mask);
+  gl_FragColor.rgb=mix(enamel,poolKind>.5?mix(paper,ink,digit):mix(ink,paper,digit),mask);
 `;
 
 const poles=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),-Math.PI/2);
@@ -77,6 +79,7 @@ export class BallPrint {
     model.removeFromParent();
     const material=lights.material(this.ball.material.clone());
     this.ball.material=material;
+    this.base=material.color.clone();
     this.ball.name=model.name;
     this.offset=poles.clone();
     this.start=poles.clone();
@@ -85,7 +88,7 @@ export class BallPrint {
       .168*Math.sin(id*4.74),.063*Math.cos(id*3.79)));
     this.aimWeight=0;
     const uniforms=this.uniforms={
-      numberMask:{value:atlas},
+      ballRadius:{value:.034},poolKind:{value:0},numberMask:{value:atlas},
       atlasCell:{value:new Vector2((id%4)/4,(3-Math.floor(id/4))/4)},
       printFrame:{value:new Matrix3()},
       depthRange:{value:new Vector2()},
@@ -106,7 +109,7 @@ export class BallPrint {
         uniform mat3 printFrame;
         uniform sampler2D numberMask;
         uniform vec2 atlasCell,depthRange;
-        uniform float spotRadius;
+        uniform float spotRadius,ballRadius,poolKind;
       `+shader.fragmentShader
         .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n'+coverage)
         .replace('#include <colorspace_fragment>','#include <colorspace_fragment>\n'+lettering);
@@ -114,6 +117,13 @@ export class BallPrint {
     material.customProgramCacheKey=()=>'club-ball';
   }
 
+  style(active,radius){
+    const u=this.uniforms;
+    u.ballRadius.value=radius;
+    u.poolKind.value=!active?0:!this.id?3:this.id>8?2:1;
+    if(active)this.ball.material.color.set(paint(this.id));
+    else this.ball.material.color.copy(this.base);
+  }
   update(camera,height,rolling,assist,dt,aiming=false){
     const {ball,uniforms:u}=this;
     const {near,far}=camera;

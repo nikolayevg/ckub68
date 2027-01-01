@@ -48,10 +48,20 @@ attachParts(player.scene,'Player');
 const shadow=new Mesh(hall.scene.getObjectByName('ShadowDisc').geometry,
   new ShaderMaterial({uniforms:{amount:{value:1}}}));
 const avatar=new Avatar(player,hall.scene.getObjectByName('Cue'),shadow,m=>m);
+const cap=avatar.cue.getObjectByProperty('material',avatar.materials.Chalk);
+assert.equal(cap.geometry.type,'LatheGeometry');
+cap.geometry.computeBoundingBox();
+assert(Math.abs(cap.geometry.boundingBox.min.y)<1e-8&&Math.abs(cap.geometry.boundingBox.max.y-.005)<1e-8);
+assert(avatar.cue.getObjectByName('SplicesCueButt').geometry.index.count>1000);
+const initialChalk=avatar.materials.Chalk.map;
 const base={x:0,y:0,a:Math.PI/2,pitch:0,look:appearance(),skin:0,smoke:-1};
 const b=avatar.bones;
 const at=name=>b[name].getWorldPosition(new Vector3());
 const update=(p,delta=1/60)=>avatar.update(p,.14,delta,{snap:true});
+update({...base,wear:6});
+assert.notEqual(initialChalk,avatar.materials.Chalk.map);
+update(base);
+assert.equal(initialChalk,avatar.materials.Chalk.map);
 for(let i=0;i<8;i++){
   const left=Math.sin(i*Math.PI/4),forward=Math.cos(i*Math.PI/4);
   const speed=walkSpeed(Math.abs(forward)<.001?0:forward);
@@ -367,22 +377,13 @@ assert.deepEqual(projected(),fixed);
 view.numberAssist=true;
 showNumber();
 assert(facing()>.95);
-view.returns=new BallReturn(mechanism);
 Object.assign(numbered,{dead:true,pocket:0,x:0,y:-.9055,order:0});
-view.drop(numbered);
 showNumber();
-const full=shade.material.uniforms.amount.value;
-assert(shade.visible&&full>.5);
-view.returns.advance(.09);
+assert(!shade.visible&&!ivory.visible,'potted ball or shadow still visible');
+numbered.dead=false;
 showNumber();
-assert(shade.visible&&shade.material.uniforms.amount.value<full,'missing fade at the lip');
-view.returns.advance(.23);
-showNumber();
-assert(!shade.visible,'shadow left on the cloth');
-view.returns.advance(12);
-showNumber();
-assert(shade.visible&&Math.abs(shade.position.y-ivory.position.y+R)<.002,'no tray contact');
-console.log('PASS: upright digits, locked rolling print, manual option and pocket-to-tray shadows');
+assert(shade.visible&&ivory.visible,'undo did not restore ball');
+console.log('PASS: rounded tip, splices, chalk, locked rolling print, hide potted balls and undo');
 
 // Count actual paint decisions, including monitors whose refresh rate is
 // not an integer multiple of the requested cap.

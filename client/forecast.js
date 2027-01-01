@@ -1,5 +1,5 @@
-import {A,B,R,dt,copyBalls,TAU,hyp,cloth,strike,pair,cushion,step,rails,rolling} from '../physics.cjs';
-// Network hints are local and end at the first contact.
+import {A,B,R,dt,copyBalls,TAU,hyp,cloth,strike,pair,cushion,step,rails,rolling} from './table.js';
+// Match hints are local and end at the first contact.
 export function firstLine(balls,source,a,power,side,lift){
  const b=balls.filter(o=>!o.dead).map(o=>({...o}));
  const cue=b.find(o=>o.id===source.id),start=[cue.x,cue.y];
@@ -57,12 +57,12 @@ function paintLine(c,s,shortLine){
 }
 
 let traceKey='',traces=null,job,shortLine=null;
-export function predict(q,chosen,angle,speed,side,lift,network,active,onReady){
- const key=active?[network,angle,speed,side,lift,chosen.id,...q.flatMap(o=>[o.id,o.x,o.y,o.dead])].join('|'):'';
- if(traceKey===key)return shortLine;
+export function predict(q,chosen,angle,speed,side,lift,limited,active,onReady){
+ const key=active?[limited,angle,speed,side,lift,chosen.id,...q.flatMap(o=>[o.id,o.x,o.y,o.dead])].join('|'):'';
+ if(traceKey===key)return limited?shortLine:traces&&{paths:traces.map(p=>({gold:p.cue,points:p.points}))};
  traceKey=key;traces=shortLine=null;clearTimeout(job);
  if(!key)return null;
- if(network){
+ if(limited){
   shortLine=firstLine(q,chosen,angle,speed,side,lift);
   return shortLine;
  }
@@ -85,13 +85,13 @@ export function predict(q,chosen,angle,speed,side,lift,network,active,onReady){
  if(moving&&ticks<40/dt){job=setTimeout(batch,0);return}
  clone.forEach((o,i)=>paths[i].points.push([o.x,o.y]));
  traces=paths.filter(p=>p.points.length>2).sort((a,b)=>a.cue-b.cue);
- onReady()
+ onReady({paths:traces.map(p=>({gold:p.cue,points:p.points}))})
  }
  job=setTimeout(batch,60)
 }
 
-export function drawForecast(c,s,legend,network){
- if(network){
+export function drawForecast(c,s,legend,limited){
+ if(limited){
   legend.textContent=shortLine?'До касания':'';
   paintLine(c,s,shortLine);
   return

@@ -1,4 +1,5 @@
 import {R,A,B,TAU,pi,hyp,clamp,holes,stick,shaftRadius} from '../physics.cjs';
+import {splices} from './cue-finish.js';
 import {finishFor} from '../profiles.cjs';
 
 export const $=s=>document.getElementById(s);
@@ -36,10 +37,13 @@ function paintCue(skin,style,face){
   face([[l,w],[l+.11,w+.048],[.73,w+.017],[.57,w-.02]],'#32190031')
  }
  band(.48,stick,butt);
- for(const u of [-.68,0,.68]){
-  face([[.21+Math.abs(u)*.17,u],[.48,u-.31],[.6,u],[.48,u+.31]],butt);
-  face([[.27+Math.abs(u)*.17,u],[.49,u-.15],[.59,u],[.49,u+.15]],metal);
-  face([[.34+Math.abs(u)*.17,u],[.49,u-.09],[.56,u],[.49,u+.09]],wrap)
+ for(const [lo,hi] of splices){
+  for(const [scale,color] of [[1,hi<.575?butt:wood],[.72,hi<.575?wood:butt]]){
+   face(Array.from({length:48},(_,i)=>{
+    const t=TAU*i/48;
+    return [(lo+hi)/2+(hi-lo)*.5*scale*Math.cos(t),.82*scale*Math.sin(t)]
+   }),color)
+  }
  }
  band(1.05,1.43,wrap);
  for(let l=1.054;l<1.427;l+=.008)face([[l,-1],[l+.002,-1],[l+.009,1],[l+.007,1]],'#ffffff23');

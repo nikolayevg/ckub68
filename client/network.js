@@ -86,7 +86,7 @@ export class Room {
     const key=room&&localStorage.getItem('club68:'+room)||token();
     if(room)localStorage.setItem('club68:'+room,key);
     const data=await request({op:room?'join':'create',room,token:key,
-      actor:hooks.presence(room?1:0),theme});
+      actor:hooks.presence(room?1:0),pool:hooks.pool,theme});
     localStorage.setItem('club68:'+data.room,key);
     history.replaceState(null,'','#table='+data.room);
     return new Room(key,data,hooks);

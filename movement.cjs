@@ -57,15 +57,14 @@ function barChoice(p,occupied=-1){
   return best;
 }
 
-// Clearances include the player's radius. The table at the origin has a
-// protruding collector on the breaking end. Coordinates are in metres.
+// Keep the original walking envelope and break approach (metres).
 const furniture=[
   [-2.235,2.1,-1.233,1.233],
   [-3.63,3.63,-5.8,-3.47],
 ];
 for(const s of [-1,1]){
   const x=s*5.22;
-  furniture.push([x-1.23,x+1.23,-2.1,2.1]);
+  furniture.push(s>0?[x-.992,x+.992,-1.63,1.63]:[x-1.23,x+1.23,-2.1,2.1]);
   for(const t of [-1,1]){
     const z=5.12*t;
     furniture.push([x-1.64,x+1.64,z-.678,z+.678]);

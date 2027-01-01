@@ -1,18 +1,20 @@
 'use strict';
 // Exact same metre-scale physics for the server and the bundled client.
-const R=.034,A=1.775,B=.8875,dt=1/840,pi=Math.PI,TAU=2*pi,clamp=(v,l,h)=>Math.max(l,Math.min(v,h)),hyp=Math.hypot;
+function engine(pool=false){
+const R=pool?.028575:.034,A=pool?1.27:1.775,B=A/2,dt=1/840,pi=Math.PI,TAU=2*pi,clamp=(v,l,h)=>Math.max(l,Math.min(v,h)),hyp=Math.hypot;
 // Shared with the Stroke action in Player.blend (30 fps).
 const contactTime=9/30,strokeEnd=19/30;
 const rails=[],holes=[];
 function rail(x,y,X,Y,n,m){
  rails.push({x,y,X,Y,n,m});
 }
+const jaw=pool?.082:.055,mouth=pool?.064:.042;
 for(let s of [-1,1]){
- rail(s*A,-B+.055,s*A,B-.055,-s,0);
- holes.push([0,s*(B+.018),.048]);
+ rail(s*A,-B+jaw,s*A,B-jaw,-s,0);
+ holes.push([0,s*(B+.018),pool?.066:.048]);
  for(let t of [-1,1]){
-  rail(s*.042,t*B,s*(A-.055),t*B,0,-t);
-  holes.push([s*(A-.012),t*(B-.012),.052]);
+  rail(s*mouth,t*B,s*(A-jaw),t*B,0,-t);
+  holes.push([s*(A-.012),t*(B-.012),pool?.063:.052]);
  }
 }
 // Metres. The last 20 cm of the tapered cue stay outside the table.
@@ -45,7 +47,7 @@ function overRail(p,v,bound,h,d,angle){
  return hi
 }
 
-// The padded apron includes the projecting ball tray at the breaking end.
+// Leave room for the padded apron at either end.
 // Step outside it before choosing the support point on the cue. A glancing
 // approach can otherwise leave the bridge beyond the arm's reach.
 function cueStance(cx,cy,c,s,angle){
@@ -53,15 +55,15 @@ function cueStance(cx,cy,c,s,angle){
  const distance=clamp(edgeDistance(cx,cy,c,s,railWidth)+.446,1.158-.47*raised,1.884);
  const lateral=.14+.045*raised;
  const x=cx-c*distance+s*lateral,y=cy-s*distance-c*lateral;
- const end=1.931+.232*clamp((1.06-Math.abs(y))/.33,0,1);
- const px=x-clamp(x,-end,1.931),py=y-clamp(y,-1.02,1.02);
+ const end=pool?A+.148:1.931,width=pool?B+.148:1.02;
+ const px=x-clamp(x,-end,end),py=y-clamp(y,-width,width);
  const gap=hyp(px,py);
  let dx=0,dy=0;
  if(gap>0&&gap<.334){
   dx=px*(.334/gap-1);dy=py*(.334/gap-1)
  }else if(!gap){
-  dx=x<-.116?-end-.334-x:2.265-x;
-  dy=Math.sign(y||1)*1.354-y;
+  dx=x<-.116?-end-.334-x:end+.334-x;
+  dy=Math.sign(y||1)*(width+.334)-y;
   if(Math.abs(dx)*(1+.59*Math.abs(c))<Math.abs(dy)*(1+.59*Math.abs(s)))dy=0;
   else dx=0
  }
@@ -132,12 +134,24 @@ function ball(x,y,id=0){
 }
 function copyBalls(q){return q.map(b=>({...b,orientation:b.orientation.slice()}))}
 function rack(){
- let q=[ball(-A*.53,0)],ids=[1,10,2,6,15,7,9,4,12,3,8,14,5,11,13];
+ let q=[ball(-A*.53,0)],ids=pool?[1,10,2,6,8,15,9,4,12,3,7,14,5,11,13]:[1,10,2,6,15,7,9,4,12,3,8,14,5,11,13];
  for(let a=0;a<5;a++)for(let b=0;b<=a;b++)
  q.push(ball(A/2+a*(R+.00004)*Math.sqrt(3),(2*b-a)*(R+.00004),ids.shift()));
  return q
 }
 const inertia=2.5/R**2;
+// Gameplay tuning only. Resolve slip once at impact, never in the forecast.
+// Wear counts completed strokes since chalking; 2 safe strokes, dry at 6.
+const dryTip=6;
+function slipAngle(wear,{power,side,lift},random=Math.random){
+ if(power<2||wear<=2)return 0;
+ const dry=clamp((wear-2)/(dryTip-2),0,1),force=(power-1)/4;
+ const spin=clamp(2*hyp(side,lift),0,1);
+ const risk=dry*force*(.07+.32*spin+.11*Math.max(0,2*lift));
+ if(random()>=risk)return 0;
+ const sample=random()*2-1;
+ return (sample<0?-1:1)*(.25+.75*Math.abs(sample))*force*(.35+.75*spin)*pi/180
+}
 function strike(o,angle,speed,side,lift){
  let x=Math.cos(angle),y=Math.sin(angle),w=2.5*speed/R;
  Object.assign(o,{u:x*speed,v:y*speed,i:-y*w*lift,j:x*w*lift,k:-w*side})
@@ -218,16 +232,23 @@ function pocketIndex(o){
  }
  return index
 }
-function step(q,onDrop){
+function step(q,onDrop,events){
  let knock=0,thump=0,drops=0;
  for(let o of q)if(!o.dead){cloth(o);roll(o);o.x+=dt*o.u;o.y+=dt*o.v}
  for(let k=0;k<q.length;k++){
  let a=q[k];if(a.dead)continue;
- for(let j=k+1;j<q.length;j++)if(!q[j].dead)knock=Math.max(knock,pair(a,q[j]));
+ for(let j=k+1;j<q.length;j++)if(!q[j].dead){
+  const v=pair(a,q[j]);knock=Math.max(knock,v);
+  if(events&&v>0&&events.first==null&&(a.id===0||q[j].id===0))events.first=a.id||q[j].id;
+ }
  if(Math.abs(a.x)<A-R&&Math.abs(a.y)<B-R)continue;
- for(let r of rails)thump=Math.max(thump,cushion(a,r));
+ for(let r of rails){
+  const v=cushion(a,r);thump=Math.max(thump,v);
+  if(events&&events.first!=null&&v>.015)events.rails.add(a.id);
+ }
  if(Math.abs(a.x)>A+.002||Math.abs(a.y)>B+.002){
   a.dead=true;
+  if(events)events.drops.push(a.id);
   a.pocket=pocketIndex(a);
   a.order=q.reduce((n,b)=>n+Number(b.dead),0)-1;
   drops++;
@@ -243,4 +264,8 @@ function speedAt(power){
  const n=power-1,k=Math.min(3,Math.floor(n));
  return speeds[k]+(speeds[k+1]-speeds[k])*(n-k)
 }
-module.exports={R,A,B,dt,contactTime,strokeEnd,copyBalls,pi,TAU,clamp,hyp,rails,holes,stick,grip,drawBack,tilt,flat,railWidth,railHeight,shaftRadius,lineOfCue,reachToRail,clearance,ball,rack,strike,cloth,pair,cushion,step,rolling,speedAt,pocketIndex};
+return {pool,dryTip,slipAngle,R,A,B,dt,contactTime,strokeEnd,copyBalls,pi,TAU,clamp,hyp,rails,holes,stick,grip,drawBack,tilt,flat,railWidth,railHeight,shaftRadius,lineOfCue,reachToRail,clearance,ball,rack,strike,cloth,pair,cushion,step,rolling,speedAt,pocketIndex};
+}
+const {dryTip,slipAngle,R,A,B,dt,contactTime,strokeEnd,copyBalls,pi,TAU,clamp,hyp,rails,holes,stick,grip,drawBack,tilt,flat,railWidth,railHeight,shaftRadius,lineOfCue,reachToRail,clearance,ball,rack,strike,cloth,pair,cushion,step,rolling,speedAt,pocketIndex}=engine();
+module.exports={dryTip,slipAngle,R,A,B,dt,contactTime,strokeEnd,copyBalls,pi,TAU,clamp,hyp,rails,holes,stick,grip,drawBack,tilt,flat,railWidth,railHeight,shaftRadius,lineOfCue,reachToRail,clearance,ball,rack,strike,cloth,pair,cushion,step,rolling,speedAt,pocketIndex};
+module.exports.eight=engine(true);

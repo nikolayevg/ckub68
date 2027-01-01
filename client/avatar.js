@@ -1,6 +1,7 @@
+import {chalkMap,tipGeometry,spliceWood} from './cue-finish.js';
 import { AnimationClip, AnimationMixer, AnimationUtils, Color, Group, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector3 } from 'three';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
-import { A, B, railWidth, railHeight, contactTime, clamp, lineOfCue, reachToRail, stick, grip, drawBack, TAU } from '../physics.cjs';
+import { pool,worldPoint,A, B, railWidth, railHeight, contactTime, clamp, lineOfCue, reachToRail, stick, grip, drawBack, TAU } from './table.js';
 import { options, finishFor } from '../profiles.cjs';
 import { walkSpeed, drinkTime, barSpots, holdTime, sipEnd } from '../movement.cjs';
 
@@ -48,14 +49,18 @@ export function attachParts(model,rigName){
 // A common frame for the cue mesh, camera, bridge and hand on both clients.
 // Game plane (x,y) is Three (x,z). The Blender cue starts at its tip and runs +Y.
 export function cueFrame(aim,pull=.024,line=lineOfCue(aim,aim.angle,aim.side,aim.lift)){
-  const {x,y,z,c,s,flat,tilt,angle}=line;
+  let {x,y,z,c,s,flat,tilt,angle}=line;
+  if(pool){
+    [x,y]=worldPoint(x,y);[c,s]=[s,-c];aim={...aim,angle:aim.angle-Math.PI/2};
+  }
   pull=pull>0?pull*line.draw/drawBack:pull*line.follow/.066;
   const position=new Vector3(x,BED+z,y);
   const axis=new Vector3(-c*flat,tilt,-s*flat);
   const cueRotation=poseYaw(aim.angle);
   const {correction,back}=line.stance;
   const raised=raisedStance(angle);
-  const stance=new Vector3(line.stance.x,0,line.stance.y);
+  const [sx,sy]=worldPoint(line.stance.x,line.stance.y);
+  const stance=new Vector3(sx,0,sy);
   const turn=clamp(correction*(1.35+raised),-.72,.84);
   const rotation=poseYaw(aim.angle+turn);
   const tip=position.clone().addScaledVector(axis,pull);
@@ -342,6 +347,13 @@ export class Avatar {
       node.castShadow=true;
       node.receiveShadow=true;
     });
+    this.cue.traverse(node=>{
+      if(node.isMesh&&node.material===this.materials.Chalk)node.geometry=tipGeometry();
+    });
+    this.materials.Chalk.color.set(0xffffff);
+    this.materials.Chalk.roughness=.9;
+    this.materials.Chalk.map=chalkMap(0);
+    spliceWood(this.cue,this.materials);
     const smoke=model.animations.find(clip=>clip.name==='Smoke');
     this.puffs=Array.from({length:7},(_,i)=>vapour(this.body.getObjectByName('Puff'+i),smoke,i));
     // Three skips property writes on identical consecutive samples. Restore
@@ -379,6 +391,7 @@ export class Avatar {
     this.group.visible=!!p;
     if(!p)return;
     this.dress(p.look,p.skin);
+    this.materials.Chalk.map=chalkMap(p.wear??0);
     // A distant ball can be inspected with the aiming camera, but there is
     // no physical stance for a cue that falls short of the near rail.
     const preview=p.aim;

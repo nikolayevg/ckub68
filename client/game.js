@@ -1,6 +1,10 @@
-import {dt,contactTime,strokeEnd,copyBalls,pi,hyp,clamp,ball,rack,strike,step,rolling,speedAt,clearance} from '../physics.cjs';
+import eight from '../eight.cjs';
+import {pool,selectTable,worldPoint,localPoint,A,B,R,holes} from './table.js';
+import {chalkMap} from './cue-finish.js';
+import {impact as playImpact} from './impacts.js';
+import {dryTip,slipAngle,dt,contactTime,strokeEnd,copyBalls,pi,hyp,clamp,ball,rack,strike,step,rolling,speedAt,clearance} from './table.js';
 import {themeId} from '../profiles.cjs';
-import {startPlace,walk,walkSpeed,seats,barSpots,seatChoice,barChoice} from '../movement.cjs';
+import {startPlace as centerStart,walk,walkSpeed,seats,barSpots,seatChoice,barChoice} from '../movement.cjs';
 import {DrinkMotion} from './drink.js';
 import {gameView,loadClub} from './scene.js';
 import {Graphics} from './graphics.js';
@@ -12,16 +16,38 @@ import {$,pointer} from './panels.js';
 import {openBoard,drawBoard,editorEvents} from './editor.js';
 import {Room} from './network.js';
 
+let activeTable=false,menuPool=false,match=null,duel=false,agent=false;
+const startPlace=(i=0)=>pool?{...centerStart(i),x:5.22,y:i?-2.41:2.41,a:i?pi/2:-pi/2,pitch:i?.24:.4}:centerStart(i);
+function choose(value){
+ menuPool=value;
+ pressed($('eight'),value);pressed($('russian'),!value);
+ $('gameTitle').textContent=value?'ВОСЬМЁРКА':'ПИРАМИДА';
+ $('soloText').textContent=value?'Вдвоём за одним ПК':'Играть одному';
+ $('kay').hidden=!value||!window.clubPartner||!!net;
+}
+$('eight').onclick=()=>choose(true);
+$('russian').onclick=()=>choose(false);
 putIcons();
 const scene=$('scene'),map=$('map'),tip=$('tip'),power=$('power');
 const editor=$('editor'),lobby=$('lobby'),forecast=$('forecast');
 const rates=[...$('rates').children];
 const touch=matchMedia('(pointer:coarse)').matches;
+function sensitivity(mode){
+  const slider=$(mode+'Mouse'),out=$(mode+'Value');
+  const value=saved(slider.id,100);
+  if(Number.isFinite(value))slider.value=value;
+  const display=()=>{out.value=slider.value+'%'};
+  display();
+  slider.oninput=()=>{display();store(slider.id,+slider.value)};
+  return ()=>slider.value/100;
+}
+const walkGain=sensitivity('walk'),aimGain=sensitivity('aim');
 const screen=()=>document.body.dataset.screen;
 const playing=()=>screen()==='game';
 const modal=()=>!!document.querySelector('dialog[open]');
 const closet=new Closet(()=>show('menu'));
 let world,session=false,place=startPlace(),keys={},drag=null,hover=null;
+let wear=0;
 let q=rack(),chosen=q[0],phase='walk',shots=0,scored=0;
 let yaw=0,height=.165,side=0,lift=0,rate=4,fast=false,lock=null,block=null;
 let layout=null,beforeTraining=null,firstShot=null,lastShot=null,shot=null;
@@ -31,14 +57,23 @@ const glass=new DrinkMotion();
 let muted=!!saved('muted',false),audio=null;
 let lastFrame=0,lastMap=0,dirty=true;
 let lastPaint=0,lastMotion=0,graphics;
-let cursorFree=false,lockPending=false;
+let cursorFree=false,lockPending=false,edgeX=0,edgeY=0;
+function resetEdge(){edgeX=edgeY=0}
+function syncLook(){
+  const on=looking();
+  document.body.classList.toggle('mouse-look',on);
+  scene.classList.toggle('look',on);
+  if(!on||locked()||holding())resetEdge();
+  $('crosshair').hidden=!on||holding();
+}
 const pressed=(button,on)=>button.setAttribute('aria-pressed',String(!!on));
 const idle=()=>phase==='walk'||phase==='done'||(phase==='run'&&!lock);
-const allowed=()=>!watching&&!shot&&(!net||net.allowed);
+const kayTurn=()=>duel&&match?.turn===1&&match.win===null;
+const allowed=()=> (!kayTurn()||agent)&&!watching&&!shot&&(!net||net.allowed);
 const holding=()=>glass.index>=0;
 const resting=()=>place.seat>=0||holding();
 const canPick=()=>playing()&&phase==='walk'&&allowed()&&!modal()&&!resting();
-const canPlace=()=>phase==='walk'&&allowed()&&!layout&&!shots&&!resting();
+const canPlace=()=>phase==='walk'&&allowed()&&!layout&&(!shots||match?.hand)&&!resting();
 const canAim=()=>phase==='aim'&&allowed();
 const now=()=>performance.now()/1000;
 
@@ -46,12 +81,8 @@ function unlock(){
   if(muted)return;
   try{audio??=new AudioContext();audio.resume()}catch{}
 }
-function sound(v,hz,duration){
-  if(!audio||muted||v<.04||!playing())return;
-  const t=audio.currentTime,a=audio.createOscillator(),b=audio.createGain();
-  a.frequency.value=hz;a.frequency.exponentialRampToValueAtTime(hz*.48,t+duration);
-  b.gain.value=Math.min(.18,v*.04);b.gain.exponentialRampToValueAtTime(.0001,t+duration);
-  a.connect(b).connect(audio.destination);a.start(t);a.stop(t+duration);
+function sound(v,kind){
+  if(!muted&&playing())playImpact(audio,kind,v,pool);
 }
 function soundButton(){
   $('audio').innerHTML=icon(muted?'muted':'sound');
@@ -75,7 +106,7 @@ function message(text,duration=2){
   flash=duration?now()+duration:0;
 }
 function resetInput(){
-  keys={};drag=null;hover=null;place.walking=false;
+  resetEdge();keys={};drag=null;hover=null;place.walking=false;
   for(const b of document.querySelectorAll('[data-walk]'))b.classList.remove('pressed');
 }
 function quick(open){
@@ -91,33 +122,55 @@ function unlockCursor(){
   if(document.pointerLockElement===scene)document.exitPointerLock();
 }
 function mouseLook(on){
+  resetEdge();
   cursorFree=!on;
+  if(on&&document.activeElement instanceof HTMLElement)document.activeElement.blur();
   hover=null;
   drag=null;
   scene.style.cursor='';
-  if(!on)unlockCursor();
-  else if(wantsLock()&&scene.requestPointerLock&&!document.pointerLockElement&&!lockPending){
-    // Some embedded browsers disallow pointer lock. Plain mouse movement
-    // still drives the view within the canvas in those browsers.
-    lockPending=true;
-    try{
-      scene.requestPointerLock()?.catch(()=>{lockPending=false});
-    }catch{lockPending=false}
-  }
+  if(!on)unlockCursor(); // Tab returns to UI immediately.
+  else requestLook();
   update();
 }
-document.addEventListener('pointerlockerror',()=>{lockPending=false});
+const locked=()=>document.pointerLockElement===scene;
+function lockFailed(){
+  lockPending=false;
+  update();
+}
+function requestLook(){
+  if(!wantsLock()||!scene.requestPointerLock||document.pointerLockElement||lockPending)return;
+  lockPending=true;
+  try{scene.requestPointerLock()?.catch(lockFailed)}catch{lockFailed()}
+}
+document.addEventListener('pointerlockerror',lockFailed);
 document.addEventListener('pointerlockchange',()=>{
   lockPending=false;
-  // An old exitPointerLock notification can arrive *after* leaving aim.
-  // Only Tab enables the free cursor. If the browser drops the lock, keep
-  // mouse look active inside the canvas until the next permitted gesture.
+  if(locked())drag=null;
+  // A delayed exit from aim must not toggle the user's selected mode.
   update();
 });
+function mouseMove(dx,dy,fine=false){
+  const k=holding()?1:idle()?walkGain():aimGain();
+  move(dx*k,dy*k,fine);
+}
+// WebViews can deny Pointer Lock. Continue the turn while the mouse
+// rests in the outer band, instead of relying on deltas beyond the screen.
+function edgeVelocity(p,size){
+  const band=Math.min(40,size*.08);
+  const fraction=clamp(1-Math.min(p,size-1-p)/band,0,1);
+  return Math.sign(p-size/2)*fraction*fraction*620;
+}
 document.addEventListener('mousemove',e=>{
-  if(!looking()||(!document.pointerLockElement&&e.target!==scene))return;
-  if(e.movementX||e.movementY)move(e.movementX,e.movementY);
+  if(!looking())return;
+  if(!locked()&&!holding()&&e.isTrusted){
+    edgeX=edgeVelocity(e.clientX,innerWidth);
+    edgeY=edgeVelocity(e.clientY,innerHeight);
+  }
+  if(e.movementX||e.movementY)mouseMove(e.movementX,e.movementY);
 });
+document.addEventListener('mouseleave',resetEdge);
+document.addEventListener('visibilitychange',resetEdge);
+document.addEventListener('close',()=>{if(looking())requestLook();update()},true);
 function show(next){
   resetInput();
   quick(false);
@@ -125,6 +178,8 @@ function show(next){
   document.body.classList.toggle('has-session',session);
   $('resume').hidden=!session;
   $('solo').classList.toggle('primary',!session);
+  $('discipline').hidden=!!net;
+  choose(menuPool);
   $('solo').hidden=!!net;
   $('practice').hidden=!!net;
   $('multiLabel').textContent=net?'Комната':'По сети';
@@ -153,7 +208,9 @@ $('help').onclick=$('info').onclick=$('how').onclick=()=>$('manual').showModal()
 $('closeHelp').onclick=()=>$('manual').close();
 
 function clearTable(){
+  activeTable=pool;
   place=startPlace(net?.me||0);
+  match=pool&&!layout?eight.initial():null;
   q=rack();chosen=q[0];shots=scored=side=lift=yaw=0;
   height=.165;power.value=4;phase='walk';fast=false;
   shot=lock=firstShot=lastShot=null;
@@ -161,32 +218,37 @@ function clearTable(){
   endDrink();
   message('');
   $('last').textContent='';
-  world.returns.reset();
+  wear=0;
   resetInput();
 }
-function startSolo(){
-  if(session&&!layout&&shots&&phase!=='done'&&!confirm('Расставить пирамиду заново?'))return;
+function startSolo(withKay=false){
+  if(session&&!layout&&shots&&phase!=='done'&&!confirm('Начать новую партию?'))return;
   unlock();
   layout=beforeTraining=null;
+  duel=withKay;
+  selectTable(menuPool);
   clearTable();
+  if(duel){forecast.checked=false;$('slow').checked=false}
   session=true;
   show('game');
 }
-$('solo').onclick=startSolo;
+$('solo').onclick=()=>startSolo();
+$('kay').onclick=()=>startSolo(true);
 $('reset').onclick=()=>{
   if(layout){leaveTraining();return}
-  startSolo();
+  choose(pool);startSolo(duel);
 };
 function snapshot(){
-  return {q,chosen,phase,shots,scored,place:{...place},height,yaw,side,lift,lock,rate,layout,firstShot,lastShot,beforeTraining,
-    returns:world.returns.snapshot(),power:power.value,slow:$('slow').checked,forecast:forecast.checked,last:$('last').textContent};
+  return {pool,match,duel,q,chosen,phase,shots,scored,place:{...place},height,yaw,side,lift,lock,rate,layout,firstShot,lastShot,beforeTraining,
+    wear,power:power.value,slow:$('slow').checked,forecast:forecast.checked,last:$('last').textContent};
 }
 function restore(state){
+  selectTable(state.pool);activeTable=pool;match=state.match;duel=state.duel;
   ({q,chosen,phase,shots,scored,place,height,yaw,side,lift,lock,rate,layout,firstShot,lastShot,beforeTraining}=state);
   power.value=state.power;$('slow').checked=state.slow;forecast.checked=state.forecast;
   $('last').textContent=state.last;
   shot=null;fast=false;smokeStart=-10;endDrink();
-  world.returns.resume(state.returns);
+  wear=state.wear;
   message('');resetInput();
 }
 function leaveTraining(){
@@ -194,18 +256,22 @@ function leaveTraining(){
     restore(beforeTraining);
     show('game');
   }else{
-    layout=null;session=false;
+    layout=null;session=false;duel=false;
     clearTable();
     show('menu');
   }
 }
 function train(){
   if(shot||net)return;
-  resetInput();openBoard(false,q,layout,!!layout);
+  resetInput();
+  const old=pool,next=playing()?pool:menuPool;
+  selectTable(next);
+  openBoard(false,q,next===old?layout:null,!!layout);
+  editor.addEventListener('close',()=>{if(!playing())selectTable(activeTable)},{once:true});
 }
 $('train').onclick=$('practice').onclick=train;
 $('home').onclick=()=>{
-  if(canPlace()){resetInput();openBoard(true,q,layout,false)}
+  if(canPlace()){resetInput();openBoard(true,q,layout,false,!!shots)}
 };
 function startLayout(repeat){
   const first=repeat&&firstShot;
@@ -223,13 +289,16 @@ function startLayout(repeat){
 editorEvents((home,draft)=>{
   if(home){
     if(!canPlace())return;
-    chosen=q[0];Object.assign(chosen,draft[0]);
-    place.a=Math.atan2(chosen.y-place.y,chosen.x-place.x);
-    place.pitch=Math.atan2(.725,hyp(chosen.x-place.x,chosen.y-place.y));
+    chosen=q[0];
+    if(net)net.send('place',draft[0]);else Object.assign(chosen,draft[0]);
+    const [wx,wy]=worldPoint(draft[0].x,draft[0].y);
+    place.a=Math.atan2(wy-place.y,wx-place.x);
+    place.pitch=Math.atan2(.725,hyp(wx-place.x,wy-place.y));
     mouseLook(true);
     return;
   }
-  if(!layout)beforeTraining=session?snapshot():null;
+  if(!layout)beforeTraining=session?{...snapshot(),pool:activeTable}:null;
+  duel=false;forecast.checked=true;
   layout=draft;
   startLayout(false);
 },leaveTraining);
@@ -246,12 +315,14 @@ function presence(slot){
 }
 function currentPose(time){
   const local=presence();
-  const remote=peer&&{...peer};
+  local.wear=myWear();
+  const remote=peer&&{...peer,wear:net?.data.wear?.[1-net.me]??0};
   if(phase==='aim')local.aim=aimData();
   if(lock)local.aim={...lock,stroke:strokeEnd};
   if(shot){
     const who=shot.mine?local:remote;
     if(who){
+      if(shot.elapsed<contactTime)who.wear=shot.aim.wear??0;
       who.aim=shot.elapsed<strokeEnd||lock?{...shot.aim,stroke:Math.min(strokeEnd,shot.elapsed)}:null;
       if(who.aim){who.skin=shot.aim.skin;who.look=shot.aim.look||who.look;who.smoke=-1}
     }
@@ -265,19 +336,50 @@ function currentPose(time){
     previewSmoke:time-closet.preview,theme,watching:watching&&!!remote,third,q,
     highlight:canPick()?(hover?.id??(!layout&&!shots?0:null)):null,trace};
 }
+function myWear(){return net?net.data.wear?.[net.me]??0:wear}
+function chalk(){
+  if(!canPick()||drag||!$('quick').hidden||net&&!net.data.wear)return;
+  const fx=$('chalkFx');
+  fx.hidden=false;
+  for(const a of fx.getAnimations({subtree:true}))a.currentTime=0;
+  if(net)net.send('chalk');
+  else{wear=0;update();message('Кий намелен',1.2)}
+}
+$('chalkFx').onanimationend=e=>{if(e.target===$('chalkFx'))e.target.hidden=true};
+$('touchChalk').onclick=()=>{if(touch)chalk()};
+function showChalk(){
+  const button=$('chalk'),level=myWear(),disc=$('leather');
+  button.hidden=!canPick()||!!(net&&!net.data.wear);
+  if(button.hidden){$('chalkFx').hidden=true;return}
+  $('touchChalk').hidden=!touch;
+  button.querySelector('kbd').hidden=touch;
+  if(disc.dataset.wear!==String(level)){
+    const ctx=disc.getContext('2d'),image=ctx.createImageData(64,64);
+    image.data.set(chalkMap(level).image.data);
+    ctx.putImageData(image,0,0);
+    disc.dataset.wear=String(level);
+  }
+  const risky=level>2;
+  button.classList.toggle('dry',risky);
+  button.title=risky?'Наклейка стёрлась · возможен кикс':'Помелить кий · ПКМ';
+  $('chalkLabel').textContent=risky?'Мало мела':touch?'Мел':'Помелить кий';
+}
 function checkCue(){
   block=phase==='aim'?clearance(q,chosen,yaw,side,lift):null;
   $('warning').textContent=block?.reason||'';
+  showChalk();
   $('hit').disabled=!canAim()||!!block;
   $('height').textContent=phase==='aim'?Math.round(gameView({aim:aimData()},world.camera.aspect).h*100)+' см · '+(Math.atan2(Math.sin(yaw),Math.cos(yaw))*180/pi).toFixed(2)+'°':'';
-  trace=predict(q,chosen,yaw,speedAt(+power.value),side,lift,!!net,
-    canAim()&&forecast.checked&&!block&&!chosen.dead,()=>{dirty=true});
+  trace=predict(q,chosen,yaw,speedAt(+power.value),side,lift,!layout,
+    canAim()&&forecast.checked&&!block&&!chosen.dead,full=>{if(layout)trace=full;dirty=true});
   dirty=true;
 }
 function pick(o){
   if(!canPick()||!o||o.dead||!q.includes(o))return;
+  if(match&&o.id!==0){message('Бить можно только белым');return}
   if(!layout&&!shots&&o.id!==0){message('Для разбоя выбери жёлтый шар');return}
-  yaw=Math.atan2(o.y-place.y,o.x-place.x);
+  const [px,py]=localPoint(place.x,place.y);
+  yaw=Math.atan2(o.y-py,o.x-px);
   chosen=o;
   phase='aim';
   unlockCursor();
@@ -288,10 +390,10 @@ function stand(){
   if(net?.sending)return;
   if(lock){
     lock=null;
-    if(phase==='hold')phase=scored===q.length?'done':'walk';
+    if(phase==='hold')phase=match?.win!=null||scored===q.length?'done':'walk';
   }else if(phase==='aim')phase='walk';
   else if(phase==='run'&&!net)fast=!fast;
-  else if(phase==='done'&&!net){if(layout)startLayout(true);else startSolo();return}
+  else if(phase==='done'&&!net){if(layout)startLayout(true);else {choose(pool);startSolo(duel)}return}
   resetInput();
   if(idle())mouseLook(true);
   else update();
@@ -410,8 +512,9 @@ function update(){
   if(!d?.peer)watching=false;
   const aiming=phase==='aim';
   const walking=idle()&&!watching;
-  const name=chosen.id?'Белый № '+chosen.id:'Жёлтый';
+  const name=pool?(chosen.id?'№ '+chosen.id:'Белый'):chosen.id?'Белый № '+chosen.id:'Жёлтый';
   $('match').classList.toggle('aiming',aiming);
+  if(!aiming&&!lock)$('shotDock').scrollTop=0;
   $('match').classList.toggle('drinking',holding()&&!watching);
   $('match').classList.toggle('slow-motion',!!lock);
   $('powerBox').hidden=!aiming&&!lock;
@@ -425,12 +528,18 @@ function update(){
   $('repeat').disabled=!!shot;
   $('resetLabel').textContent=layout?(beforeTraining?'Вернуться в игру':'Завершить тренировку'):'Новая игра';
   $('home').hidden=!canPlace();
-  $('gameType').textContent=aiming?name:layout?'Тренировка':net?'Стол на двоих':'Свободная игра';
+  $('home').textContent=shots?'B · С руки':'B · Поставить в доме';
+  $('gameType').textContent=aiming?name:match?'Пул · 8':layout?'Тренировка':net?'Стол на двоих':'Свободная игра';
   $('stats').textContent='Удары '+shots+'   ·   Забито '+scored+' / '+q.length;
+  if(match){
+    const t=match.win??match.turn;
+    const who=duel?(t?'Кей':'Ты'):net?(t===net.me?'Ты':'Соперник'):'Игрок '+(t+1);
+    $('stats').textContent=(match.win!=null?'Победа · ':'Ход · ')+who+' · '+['Открытый стол','Цель 1–7','Цель 9–15'][match.groups[t]];
+  }
   $('selected').textContent=chosen.dead?'—':name;
   $('mode').textContent=watching?'Наблюдение':holding()?'Виски со льдом':place.seat>=0?
     (seats[place.seat].bar>=0?'У бара':'На диване'):({walk:'Прогулка',aim:'Прицел',stroke:'Замах',
-    run:lock?'Слоу-мо ×1/'+rate:'Шары в игре',hold:'Удар завершён',done:'Стол очищен'})[phase];
+    run:lock?'Слоу-мо ×1/'+rate:'Шары в игре',hold:'Удар завершён',done:match?'Конец партии':'Стол очищен'})[phase];
   $('strength').textContent=(+power.value).toLocaleString('ru')+' из 5';
   power.disabled=!canAim();
   $('online').hidden=$('duel').hidden=!net;
@@ -447,7 +556,7 @@ function update(){
   $('stance').disabled=!!net?.sending;
   $('stance').textContent=aiming?(touch?'Встать':'Встать · Esc'):lock?'К прогулке':
     phase==='done'?(layout?'Повторить':'Новая игра'):fast?'Обычная скорость':'Ускорить ×4';
-  let hint=layout||shots?'Выбери биток':'Выбери жёлтый шар';
+  let hint=match?'Выбери белый':layout||shots?'Выбери биток':'Выбери жёлтый шар';
   let controls=touch?'Стрелки для ходьбы · Тяни для обзора':cursorFree?'Tab — вернуться к обзору':'WASD — ходить · ЛКМ — выбрать · Tab — курсор';
   if(net){
     $('online').textContent=d.joined?'Комната':'Пригласить';
@@ -478,11 +587,20 @@ function update(){
         'ЛКМ — глоток · Q — поставить';
     }
   }
+  if(match&&phase==='done')hint=$('stats').textContent;
+  if(match&&phase==='walk'&&!resting()&&(!net||net.allowed)){
+    const group=match.groups[match.turn];
+    const goal=!group?'Открытый стол':q.some(b=>!b.dead&&eight.group(b.id)===group)?(group===1?'1–7':'9–15'):'№ 8';
+    hint=kayTurn()?'Ход Кея':match.reason+' · '+goal;
+  }
+  if(match&&net)$('peer').textContent=d.peer?['Открытый стол','Ваши 1–7','Ваши 9–15'][match.groups[net.me]]:$('peer').textContent;
+  if(canPlace()&&!touch)controls='B — '+(shots?'с руки':'поставить в доме')+' · '+controls;
   if(watching){hint='Глазами соперника';controls=touch?'':'Esc или V — вернуться к себе'}
   if(!touch&&layout&&lastShot)controls+=(controls?'  ·  ':'')+'R — отменить удар';
   $('hint').textContent=hint;
+  if(looking()&&!locked()&&!holding()&&phase==='walk')controls='Без захвата · У края — поворот · ЛКМ — выбрать · Tab — курсор';
   $('controls').textContent=controls;
-  $('crosshair').hidden=!looking()||holding();
+  syncLook();
   loungeButtons();
   if(aiming)target(chosen,side,lift);
   checkCue();
@@ -491,7 +609,7 @@ function update(){
 
 function remember(){
   lastShot={q:copyBalls(q),id:chosen.id,shots,scored,
-    returns:world.returns.snapshot(),yaw,height,place:{...place},last:$('last').textContent};
+    wear,yaw,height,place:{...place},last:$('last').textContent};
   if(!shots)firstShot={place:{...place},height};
 }
 function undo(){
@@ -508,7 +626,7 @@ function undo(){
     if(!keepAim&&!moved){yaw=s.yaw;height=s.height;place={...s.place}}
     phase=moved?'walk':'aim';
     lastShot=null;
-    world.returns.resume(s.returns);
+    wear=s.wear;
   }
   if(phase==='aim')unlockCursor();
   shot=lock=null;fast=false;smokeStart=-10;endDrink();
@@ -522,14 +640,16 @@ function fire(){
   unlock();
   const aim={...aimData(),power:+power.value};
   if(net)net.send('shoot',aim);
-  else beginShot({...aim,speed:speedAt(aim.power)});
+  else beginShot({...aim,wear,speed:speedAt(aim.power)});
   if(net||!$('slow').checked)mouseLook(true);
 }
 $('hit').onclick=fire;
 function beginShot(aim,data=null){
   const mine=!net||aim.me===net.me;
+  // Server sends the actual launch angle, but the shaft stays on the intended line.
+  if(data)aim={...aim,launch:aim.angle,angle:aim.aimAngle??aim.angle};
   const ball=q.find(o=>o.id===aim.id);
-  if(!ball){if(data)settle(data,true);return}
+  if(!ball){if(data)settle(data);return}
   Object.assign(ball,{x:aim.x,y:aim.y});
   if(mine){chosen=ball;smokeStart=-10;resetInput()}
   const age=data?clamp((data.now-aim.started)/1000,0,contactTime+aim.steps*dt):0;
@@ -542,35 +662,32 @@ function onImpact(){
   if(layout)remember();
   const a=shot.aim;
   if(!net&&$('slow').checked)lock={...a};
+  if(match&&!net)shot.events=eight.events(q,match,!shots);
   phase='run';shots++;
-  strike(shot.ball,a.angle,a.speed,a.side,a.lift);
-  sound(a.speed,820,.064);
+  if(!net){
+    a.slip=slipAngle(wear,a);
+    wear=Math.min(dryTip,wear+1);
+  }
+  strike(shot.ball,a.launch??(a.angle+a.slip),a.speed,a.side,a.lift);
+  if(a.slip)message('Кикс',1.4);
+  sound(a.speed,'cue');
   update();
 }
 function moveBalls(count){
-  let impact=0,rail=0,drops=0,until=0;
-  function drop(o){
-    world.returns.advance(until*dt);
-    until=0;
-    world.drop(o);
-  }
+  let impact=0,rail=0,drops=0;
   for(let n=0;n<count;n++){
-    until++;
-    const [a,b,c]=step(q,drop);
+    const [a,b,c]=step(q,null,shot.events);
     impact=Math.max(impact,a);rail=Math.max(rail,b);drops+=c;shot.ticks++;
     if(!net&&!rolling(q))break;
   }
-  world.returns.advance(until*dt);
-  sound(impact,1450,.035);sound(rail,240,.075);if(drops)sound(4,110,.25);
+  sound(impact,'ball');sound(rail,'rail');if(drops)sound(4,'pocket');
   scored+=drops;
   if(drops)update();
 }
 function advanceShot(delta){
   const s=shot;
-  const before=s.elapsed;
   s.elapsed+=delta;
   if(phase==='stroke'){
-    world.returns.advance(Math.min(delta,contactTime-before));
     if(s.elapsed<contactTime)return;
     onImpact();
     delta=s.elapsed-contactTime;
@@ -578,7 +695,7 @@ function advanceShot(delta){
   if(net){
     const target=Math.min(s.aim.steps,Math.floor((s.elapsed-contactTime)/dt));
     moveBalls(target-s.ticks);
-    if(s.ticks>=s.aim.steps)settle(s.data,false);
+    if(s.ticks>=s.aim.steps)settle(s.data);
     return;
   }
   s.carry+=delta*(lock?1/rate:fast?4:1);
@@ -588,15 +705,23 @@ function advanceShot(delta){
   if(!rolling(q)||s.ticks>=40*840){
     for(const o of q)o.u=o.v=o.i=o.j=o.k=0;
     const count=scored-s.scored;
-    $('last').textContent='Удар № '+shots+' · '+s.aim.speed.toFixed(2)+' м/с · Забито '+count;
+    $('last').textContent='Удар № '+shots+' · '+s.aim.speed.toFixed(2)+' м/с · Забито '+count+(s.aim.slip?' · Кикс':'');
     if(count)message('Забито '+count,1.7);
-    phase=lock?'hold':scored===q.length?'done':'walk';
+    if(match){
+      match.wear[match.turn]=wear;
+      eight.finish(q,match,s.events);wear=match.wear[match.turn];
+      scored=q.filter(b=>b.dead).length;chosen=q[0];side=lift=0;
+      $('last').textContent+=' · '+match.reason;
+    }
+    phase=lock?'hold':match?.win!=null||scored===q.length?'done':'walk';
     shot=null;fast=false;
     update();
   }
 }
 
 function openLobby(){
+  const p=net?pool:menuPool;
+  $('poolRules').hidden=!p;$('rusRules').hidden=$('rusFoul').hidden=p;
   resetInput();
   $('create').hidden=!!net||location.protocol==='file:';
   $('exitNet').hidden=$('share').hidden=!net;
@@ -614,21 +739,17 @@ $('copy').onclick=async()=>{
   catch{$('notice').textContent='Нажми Ctrl+C, чтобы скопировать ссылку'}
 };
 $('again').onclick=()=>net?.send('again');
-function settle(d,restoreReturns){
+function settle(d){
   const last=d.last;
   shot=lock=null;phase='walk';fast=false;
+  match=d.state??null;
   q=d.q;shots=d.shots;scored=q.filter(o=>o.dead).length;
   chosen=q.find(o=>!o.dead&&o.id===last?.id)||q.find(o=>!o.dead)||q[0];
-  if(restoreReturns)world.returns.restore(q,d.now);
-  else{
-    for(const id of world.returns.items.keys()){
-      if(!q.some(b=>b.id===id&&b.dead)){world.returns.restore(q,d.now);break}
-    }
-  }
   side=lift=0;
-  if(!shots){power.value=4;place=startPlace(net.me);watching=false;endDrink()}
+  if(!shots&&!d.placed){power.value=4;place=startPlace(net.me);watching=false;endDrink()}
   $('last').textContent=!last?'':'№ '+shots+' · '+(last.me===d.me?'Ты':'Соперник')+' · '+
-    (!last.contact?'Нет касания · штраф':last.drops?'Забито '+last.drops:'Мимо');
+    (!last.contact?'Нет касания · штраф':last.drops?'Забито '+last.drops:'Мимо')+(last.slip?' · Кикс':'');
+  if(match)$('last').textContent=match.reason;
   message(d.win!==null?(d.win===d.me?'Победа!':'Победа соперника'):'',d.win===null?0:3);
   update();
 }
@@ -639,14 +760,15 @@ function packet(d,previous,changed){
   }else if(d.busyBar>=0&&d.busyBar===glass.index){
     endDrink();update();message('Этот стакан уже занят');
   }
+  if(d.chalked)message('Кий намелен',1.2);
   const joined=!previous.joined&&d.joined;
   if(joined&&lobby.open)lobby.close();
   if(!net.theme&&theme!==d.theme)lighting(d.theme);
   if(d.rev!==previous.rev){
     if(editor.open)editor.close();
     if(d.last&&d.shots===shots+1&&d.rev===previous.rev+1&&!shot)beginShot(d.last,d);
-    else settle(d,true);
-  }else if(changed||joined||previous.peer!==d.peer||!!previous.wait!==!!d.wait||previous.again.join()!==d.again.join()){
+    else settle(d);
+  }else if(changed||joined||previous.wear?.[net.me]!==d.wear?.[net.me]||previous.peer!==d.peer||!!previous.wait!==!!d.wait||previous.again.join()!==d.again.join()){
     update();
   }
 }
@@ -656,9 +778,10 @@ async function enter(room){
   openLobby();$('notice').textContent='Подключение…';
   $('create').disabled=$('dismiss').disabled=true;lobby.oncancel=e=>e.preventDefault();
   try{
-    net=await Room.connect(room,{presence,aim:()=>phase==='aim'?aimData():null,packet,changed:update},theme);
+    net=await Room.connect(room,{presence,pool:menuPool,aim:()=>phase==='aim'?aimData():null,packet,changed:update},theme);
     $('invite').value=location.href;
     offline=session?snapshot():null;
+    duel=false;selectTable(!!net.data.pool);choose(pool);
     layout=beforeTraining=null;
     clearTable();
     session=true;
@@ -671,10 +794,9 @@ async function enter(room){
       chosen=q.find(o=>o.id===d.last.id);
       shots=d.shots-1;
       scored=q.filter(o=>o.dead).length;
-      world.returns.restore(q,d.last.started);
       beginShot(d.last,d);
-    }else settle(d,true);
-    if(d.self){
+    }else settle(d);
+    if(d.self&&(!pool||d.shots||Math.abs(d.self.x-5.22)<1.6)){
       const {x,y,a,pitch,seat=-1}=d.self;
       Object.assign(place,{x,y,a,pitch,seat});
     }
@@ -718,6 +840,8 @@ function move(dx,dy,fine=false){
   checkCue();
 }
 function walkFrame(delta){
+  if(looking()&&!locked()&&!holding()&&(edgeX||edgeY))
+    mouseMove(edgeX*delta,edgeY*delta);
   if(watching)return;
   const x=+!!keys.ArrowRight-!!keys.ArrowLeft,y=+!!keys.ArrowDown-!!keys.ArrowUp;
   if(x||y)move(x*delta*(idle()?373:676),y*delta*(idle()?312:630),keys.Shift);
@@ -745,6 +869,15 @@ scene.onwheel=e=>{
     move(k*e.deltaX,k*e.deltaY,e.shiftKey);
   }
 };
+// Keep RMB away from the spin picker and aim drag. Editor owns its own RMB.
+document.addEventListener('pointerdown',e=>{
+  if(e.button!==2||!playing()||modal())return;
+  e.preventDefault();e.stopPropagation();
+  if(phase==='walk')chalk();
+},true);
+document.addEventListener('contextmenu',e=>{
+  if(playing()&&!modal())e.preventDefault();
+});
 scene.oncontextmenu=e=>e.preventDefault();
 scene.onpointerdown=e=>{
   if(!world||e.isPrimary===false&&(e.pointerType!=='touch'||drag))return;
@@ -773,7 +906,10 @@ scene.onpointermove=e=>{
   }
   const x=e.clientX-drag.x,y=e.clientY-drag.y;
   drag.len+=hyp(x,y);drag.x=e.clientX;drag.y=e.clientY;
-  if(drag.len>3&&(!playing()||!idle()||touch||drag.sip))move(x,y,e.shiftKey);
+  if(drag.len>3&&(!playing()||!idle()||touch||drag.sip)){
+    if(playing()&&e.pointerType==='mouse')mouseMove(x,y,e.shiftKey);
+    else move(x,y,e.shiftKey);
+  }
 };
 scene.onpointerleave=()=>{hover=null;scene.style.cursor=''};
 scene.onpointercancel=scene.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
@@ -785,7 +921,11 @@ scene.onpointerup=e=>{
   pick(world.pick(...pointer(scene,e)));
 };
 map.onpointerdown=e=>{
-  if(e.button===0&&e.isPrimary!==false&&canPick())pick(closestBall(...pointer(map,e)));
+  if(e.button===0&&e.isPrimary!==false&&canPick()){
+    const state=currentPose(now());
+    mini(q,state.local,state.peer,block,state.highlight,!layout);
+    pick(closestBall(...pointer(map,e)));
+  }
 };
 function aimPoint(e){
   if(!canAim())return;
@@ -816,7 +956,7 @@ window.onkeydown=e=>{
   }
   if(e.key==='Tab'&&idle()&&!watching){
     e.preventDefault();
-    if(!e.repeat)mouseLook(cursorFree);
+    if(!e.repeat){quick(false);mouseLook(cursorFree)}
     return;
   }
   if(e.key==='Escape'||e.code==='KeyF'){
@@ -829,6 +969,10 @@ window.onkeydown=e=>{
     else if(e.key==='Escape')menu();
     return;
   }
+  if(e.code==='KeyB'&&!e.repeat&&!layout&&allowed()&&(!shots||match?.hand)){
+    if(phase==='aim'){phase='walk';update()}
+    if(canPlace())$('home').click();return;
+  }
   if(e.code==='KeyR'&&layout){e.preventDefault();if(!e.repeat)undo();return}
   if(e.code==='KeyV'&&!e.repeat){toggleWatch();return}
   if(e.code==='KeyE'&&!e.repeat){sit();return}
@@ -838,6 +982,7 @@ window.onkeydown=e=>{
   if(/^Key[WASD]$/.test(e.code)){
     e.preventDefault();
     if(!e.repeat){
+      if(looking()&&!drag)requestLook();
       if(watching)toggleWatch();
       if(phase==='aim'||lock)stand();
     }
@@ -855,7 +1000,7 @@ window.onkeydown=e=>{
 };
 window.onkeyup=e=>{keys[e.key]=keys[e.code]=false};
 document.addEventListener('focusin',()=>{if(modal()){resetInput();unlockCursor()}});
-window.onblur=resetInput;
+window.onblur=()=>{resetInput();lockPending=false};
 window.onresize=()=>{
   world?.resize();
   graphics?.size();
@@ -873,7 +1018,6 @@ function frame(timestamp){
   if(net)peer=net.remote.sample(time,delta);
   if(net||playing()){
     if(shot)advanceShot(net?elapsed:Math.min(elapsed,.5));
-    else world.returns.advance(delta);
   }
   if(smokeStart>-10&&time-smokeStart>=4.6){
     smokeStart=-10;pressed($('smoke'),false);
@@ -899,7 +1043,7 @@ function frame(timestamp){
   lastPaint=time;
   const state=currentPose(time);
   if(playing())loungeButtons();
-  $('crosshair').hidden=!looking()||holding();
+  syncLook();
   if(looking()){
     const o=canPick()?world.pick(world.width/2,world.height/2):null;
     hover=o&&(layout||shots||o.id===0)?o:null;
@@ -911,12 +1055,42 @@ function frame(timestamp){
   if(hovered&&number.textContent!=='№ '+hovered)number.textContent='№ '+hovered;
   if(playing()&&(dirty||time-lastMap>.05&&(shot||net||place.walking))){
     lastMap=time;dirty=false;
-    mini(q,state.local,state.peer,block,state.highlight,!!net);
+    mini(q,state.local,state.peer,block,state.highlight,!layout);
   }
   world.render(state,time,paintDelta);
   requestAnimationFrame(frame);
 }
 
+// The screen may request a single ordinary shot. No solver or hidden forecast.
+window.club68={
+ read(){
+  return {screen:screen(),phase,mouse:touch?'touch':locked()?'locked':!looking()?'ui':lockPending?'pending':'edge',discipline:pool?'eight':'pyramid',training:!!layout,duel,
+   shots,ready:!!(playing()&&kayTurn()&&!resting()&&phase==='walk'&&!shot&&!modal()),
+   turn:match?.turn,win:match?.win,groups:match?.groups?.slice(),hand:match?.hand,
+   reason:match?.reason,wear:myWear(),A,B,R,pockets:holes.map(h=>h.slice()),
+   balls:q.filter(b=>!b.dead).map(({id,x,y})=>({id,x,y}))};
+ },
+ shoot({shots:expected,angle,power:force,side:s=0,lift:l=0,x,y,chalk=false}={}){
+  if(!this.read().ready||expected!==shots)throw Error('Не ход Кея или позиция изменилась');
+  if(![angle,force,s,l].every(Number.isFinite)||Math.abs(angle)>2*pi||force<1||force>5||hyp(s,l)>.5)
+   throw Error('Проверь угол, силу и смещение');
+  const cue={...q[0]};
+  if(x!=null||y!=null){
+   if(!match.hand||!eight.legal(q,x,y,!shots))throw Error('Нельзя переставить биток');
+   Object.assign(cue,{x,y});
+  }
+  const obstruction=clearance(q,cue,angle,s,l);
+  if(obstruction)throw Error(obstruction.reason);
+  agent=true;
+  try{
+   if(chalk)wear=0;
+   Object.assign(q[0],cue);pick(q[0]);yaw=angle;side=s;lift=l;
+   power.value=force;$('slow').checked=false;
+   checkCue();fire();
+  }finally{agent=false}
+  return this.read();
+ }
+};
 async function start(){
   lighting(theme);
   soundButton();

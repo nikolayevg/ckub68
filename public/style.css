@@ -51,7 +51,8 @@ button.ghost svg{width:22px}
 #scene:active{cursor:grabbing}
 #crosshair{position:absolute;top:50%;left:50%;width:7px;height:7px;border-radius:50%;background:#fffaf1ee;border:1px solid #231c13;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #14191944}
 #crosshair.over{width:12px;height:12px;border:2px solid #fff3c7;background:#fbc75d42}
-[data-screen="game"] #scene{cursor:crosshair}
+[data-screen="game"] #scene{cursor:default}
+[data-screen="game"] #scene.look{cursor:none}
 #shade,#menu,#wardrobe,#match,#top{pointer-events:none}
 #top>*,#menu button,#wardrobe>*,#match button,#match input,#match label,#match canvas,#match .pane,#joystick{pointer-events:auto}
 #shade{background:linear-gradient(90deg,rgba(4,14,16,.984) 0%,rgba(4,16,17,.91) 17%,rgba(8,21,21,.78) 32%,rgba(6,16,15,.39) 46%,rgba(5,9,10,0) 63%),
@@ -184,13 +185,21 @@ body[data-screen="game"] #themes button span:last-child{display:none}
 #match.aiming #last{display:none}
 #match.aiming #controls{font-size:12px}
 .pane{padding:14px 16px}
-#powerBox{position:absolute;width:clamp(244px,21.8vw,337px);bottom:var(--gap);left:var(--gap)}
+#powerBox{position:absolute;width:clamp(244px,21.8vw,337px);bottom:var(--gap);right:var(--gap)}
+#match:is(.aiming,.slow-motion) aside{right:auto;left:var(--gap)}
+#match:is(.aiming,.slow-motion) #mapBox.folded{align-self:flex-start}
+body #match:is(.aiming,.slow-motion) #hintBox{left:auto;right:var(--gap);text-align:right}
 #strength{font-size:14px}
 #power{width:100%;margin:16px 0 1px}
 .ticks button,#foldMap{padding:0 4px;border:0;background:transparent;min-width:18px;font-size:13px;color:var(--muted)}
 #foldMap{color:var(--gold)}
 #foldMap svg{width:20px;height:20px}
-#hit{margin-top:13px;width:100%;font-size:16px;height:47px}
+#chalk{display:flex;align-items:center;margin-top:8px;font-size:12px;gap:6px}
+#chalk kbd,#touchChalk{margin-left:auto}
+#touchChalk{padding:5px;font-size:12px}
+#leather{width:21px;height:21px;border-radius:50%;box-shadow:0 0 0 1px #fff5}
+#chalk.dry{color:var(--gold);border-color:#f5b34580}
+#hit{margin-top:9px;width:100%;font-size:16px;height:47px}
 #hit kbd{border-color:#28180459}
 #rates{display:flex;gap:4px}
 #rates button{font-size:12px;padding:5px 8px;border-radius:6px}
@@ -234,6 +243,10 @@ dialog button{font-size:14px}
 #back,#copy{color:var(--gold)}
 
 #fps{position:absolute;bottom:2px;right:4px;padding:2px 6px;border-radius:4px;color:#edffef;background:#051211c9;font:12px/1.5 monospace;pointer-events:none}
+#video .sensitivity{display:grid;grid-template-columns:auto minmax(0,1fr) 4em;align-items:center;gap:12px}
+#video .sensitivity label{margin:0}
+.sensitivity input{width:100%;margin:0}
+.sensitivity output{text-align:right;font-size:13px;font-variant-numeric:tabular-nums;color:var(--gold)}
 #video h3{margin:24px 0 10px}
 #video .switch{gap:1px}
 #video .switch button{flex:1}
@@ -413,4 +426,86 @@ dialog button{font-size:14px}
   #editor h2{font-size:20px}
   #editor button{padding:6px 8px;font-size:12px}
   #editor p,#guide{font-size:11px}
+}
+
+/* Without pointer lock, keep mouse events over the HUD on the scene. */
+body.mouse-look #match *,body.mouse-look #top *{pointer-events:none!important}
+#shotDock{display:contents}
+#match:is(.aiming,.slow-motion) #shotDock{
+  position:absolute;display:flex;flex-direction:column;gap:7px;pointer-events:auto;
+  right:var(--gap);bottom:var(--gap);max-height:calc(100% - var(--gap)*2 - 54px);
+  width:clamp(245px,21vw,320px);overflow-y:auto;overflow-x:hidden;
+  scrollbar-width:thin;scrollbar-color:#e8bc78 #142321;overscroll-behavior:contain
+}
+#shotDock>*{flex:none}
+#match #shotDock #height:not(:empty){
+  display:block;text-align:right;font-size:12px;color:#ffefcd;text-shadow:0 1px 5px #000;
+  align-self:flex-end;background:#101a19cd;padding:3px 9px;border-radius:6px
+}
+#match:is(.aiming,.slow-motion) #shotDock :is(aside,#hintBox,#powerBox,#warning,#mapBox){
+  position:static;transform:none;width:100%;max-width:none;margin:0
+}
+#match #shotDock #warning{padding:7px;font-size:12px}
+#match:is(.aiming,.slow-motion) #shotDock aside{order:-1;gap:7px}
+#match:is(.aiming,.slow-motion) #shotDock #mapBox.folded{width:auto;align-self:flex-end}
+#match:is(.aiming,.slow-motion) #shotDock #hintBox{display:flex;align-items:center;justify-content:space-between;gap:5px}
+#shotDock #stance{margin:0;white-space:nowrap;padding:9px}
+#match.aiming #shotDock #controls{margin:0;text-align:left;font-size:11px}
+#match.slow-motion #shotDock #hintBox{flex-wrap:wrap}
+#match.slow-motion #shotDock #hint{font-size:17px}
+#match:is(.aiming,.slow-motion) #shotDock .pane{padding:10px 12px}
+#match.aiming #tip{width:clamp(78px,12vh,128px)}
+#shotDock #rates button{padding:4px 6px}
+#shotDock #slowRow{gap:4px}
+#match:is(.aiming,.slow-motion) #map{height:clamp(80px,15vh,155px);margin:4px 0}
+#match.aiming #power{margin-top:9px}
+#match.aiming #hit{height:40px}
+@media(max-height:740px),(max-width:680px){
+  #match:is(.aiming,.slow-motion) #shotDock{gap:4px}
+  #match:is(.aiming,.slow-motion) #shotDock .pane{padding:6px 9px}
+  #match.aiming #shotDock #tip{width:72px}
+  #shotDock #slowRow{margin-top:5px}
+  #match.aiming #shotDock #hit{height:35px;margin-top:6px}
+  #match.aiming #shotDock #map{height:90px}
+}
+@media(max-width:680px){
+  #match:is(.aiming,.slow-motion) #shotDock{width:min(230px,46vw)}
+  #shotDock #rates,#shotDock .side,#shotDock #legend,#shotDock #controls,#shotDock #hit kbd{display:none}
+  #shotDock #stance{width:100%}
+  body.net #match:is(.aiming,.slow-motion) #shotDock{max-height:calc(100% - 166px)}
+}
+#chalkFx{
+  position:absolute;bottom:0;left:45%;width:min(350px,48vw,48vh);
+  pointer-events:none;animation:chalkIn 1.24s ease both
+}
+#chalkFx svg{display:block;width:100%;filter:drop-shadow(3px 5px 9px #0006)}
+#chalkFx .rub{transform-origin:160px 107px;animation:rub .15s .16s ease-in-out 6 alternate both}
+#chalkFx .coated{animation:coat .82s .16s both}
+#chalkFx .dust{animation:dust .3s .23s ease-out 3 both}
+@keyframes chalkIn{
+  0%,100%{opacity:0;transform:translate(-50%,70%)}
+  15%,84%{opacity:1;transform:translate(-50%,0)}
+}
+@keyframes rub{from{transform:translateX(-11px) rotate(-8deg)}to{transform:translateX(11px) rotate(8deg)}}
+@keyframes coat{from{opacity:0}to{opacity:1}}
+@keyframes dust{from{opacity:0}25%{opacity:1}to{opacity:0;transform:translate(-11px,30px)}}
+@media(prefers-reduced-motion:reduce){#chalkFx{display:none}}
+
+/* Short landscape windows: share the right half instead of hiding the hit button. */
+@media(min-width:790px) and (max-height:600px){
+  #match.aiming #shotDock{
+    width:min(440px,47vw);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:auto auto 1fr auto;gap:4px 6px;align-items:end
+  }
+  #match.aiming #shotDock aside{grid-area:1/1/5/2;gap:4px}
+  #match.aiming #shotDock #height{grid-area:1/2;justify-self:end}
+  #match.aiming #shotDock #warning{grid-area:2/2}
+  #match.aiming #shotDock #hintBox{grid-area:3/2}
+  #match.aiming #shotDock #powerBox{grid-area:4/2}
+  #match.aiming #shotDock #map{height:74px;margin:2px 0}
+  #match.aiming #shotDock #tip{width:63px}
+  #match.aiming #shotDock :is(#legend,#controls,.side,#hit kbd){display:none}
+  #shotDock #rates button{padding:3px}
+  #shotDock #slowRow label{font-size:11px}
+  #shotDock #stance{width:100%}
 }
