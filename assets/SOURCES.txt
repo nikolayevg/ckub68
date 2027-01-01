@@ -1,0 +1,13 @@
+Club 68 • materials
+Poly Haven, CC0 1.0 Public Domain Dedication
+https://polyhaven.com/license
+https://polyhaven.com/a/brown_leather
+https://polyhaven.com/a/walnut_veneer_02
+https://polyhaven.com/a/quatrefoil_jacquard_fabric
+https://polyhaven.com/a/marble_tiles_02
+Diffuse, OpenGL normal and roughness maps resized from 1K originals.
+Local material colours and normal strengths are specified in blender/surfaces.py.
+
+Club 68 • jukebox
+После полуночи / Белый лён / Карамболь
+Three original instrumental recordings generated with OpenAI Sound for Club 68.

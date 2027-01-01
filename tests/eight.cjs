@@ -23,25 +23,51 @@ result(8,[8]);assert.equal(st.win,0);
 console.log('PASS: break respot, assignment, scratch, rail, early and winning eight');
 for(const pool of [true,false]){
  const token='a'.repeat(48),guest='b'.repeat(48);
- const {room,rev}=command({op:'create',token,pool});
+ const table=pool?2:0;
+ const {room}=command({op:'create',token,pool});
  command({op:'join',token:guest,room});
+ if(!pool)for(const who of [token,guest])command({op:'register',token:who,room,table});
+ const rev=rooms.get(room).tables[table].rev;
+ const play=p=>command({...p,table}).tables[table];
  const set={op:'place',token,room,rev,x:-1,y:.14};
- assert.throws(()=>command({...set,token:guest}));
- assert.throws(()=>command({...set,x:0}));
- const d=command(set);
+ assert.throws(()=>play({...set,token:guest}));
+ assert.throws(()=>play({...set,x:0}));
+ const d=play(set);
  assert.equal(d.q[0].y,.14);assert.equal(d.shots,0);
- assert.throws(()=>command(set));
- assert.equal(command({op:'poll',token:guest,room,rev}).q[0].y,.14);
+ assert.throws(()=>play(set));
+ assert.equal(play({op:'poll',token:guest,room,rev}).q[0].y,.14);
  if(pool){
   const shot={op:'shoot',room,token,rev:d.rev,id:0,x:-1,y:.14,power:1,angle:0,side:0,lift:0};
-  assert.throws(()=>command({...shot,id:1}));
-  const r=command(shot);
+  assert.throws(()=>play({...shot,id:1}));
+  const r=play(shot);
   assert(r.state.hand&&r.turn===1);
-  assert.throws(()=>command({...shot,rev:r.rev}));
-  const t=rooms.get(room);t.until=0;
+  assert.throws(()=>play({...shot,rev:r.rev}));
+  const t=rooms.get(room).tables[table];t.until=0;
   const place={...set,rev:r.rev,token:guest};
-  assert.throws(()=>command({...place,x:t.q[1].x,y:t.q[1].y}));
-  assert.equal(command({...place,x:.2}).q[0].x,.2);
+  assert.throws(()=>play({...place,x:t.q[1].x,y:t.q[1].y}));
+  assert.equal(play({...place,x:.2}).q[0].x,.2);
  }
 }
 console.log('PASS: placement for both games, wrong actor, home limits, stale revision, white only and ball in hand');
+
+{
+ const [host,guest,a,b]=['1','2','3','4'].map(x=>x.repeat(48));
+ const {room}=command({op:'create',token:host,pool:true});
+ const request=(token,op,p={})=>command({token,room,op,...p});
+ assert.equal(request(guest,'join').table,2);
+ for(const token of [a,b]){
+   assert.equal(request(token,'join').table,-1);
+   request(token,'register',{table:0,actor:{x:token===a?-2.95:2.804,y:0,a:0,pitch:.3}});
+ }
+ const desks=rooms.get(room).tables;
+ assert.deepEqual(desks.map(t=>t.pool),[false,false,true]);
+ const shot={id:0,power:1,angle:0,side:0,lift:0,y:0,x:-.94};
+ assert.throws(()=>request(host,'shoot',{...shot,table:0,rev:desks[0].rev}));
+ for(const [table,token] of [[2,host],[0,a]])request(token,'shoot',{...shot,table,rev:desks[table].rev});
+ const views=request(guest,'poll').tables;
+ assert.deepEqual(views.map(t=>t.shots),[1,0,1]);
+ assert.equal(views[0].state,null);
+ assert(views[2].state.hand);
+ assert.deepEqual(views.map(t=>t.wear[0]),[1,0,1]);
+ console.log('PASS: mixed room, concurrent pyramid and eight-ball, isolated rules and wear');
+}

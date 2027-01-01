@@ -4,6 +4,7 @@ import {
   DepthTexture, UnsignedIntType, Matrix4
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import {prepareHair,shadeHair} from './hair.js';
 
 // The three arched windows in the east wall are the apertures of the sun.
 // Use the same projection on surfaces and on each sample in the air.
@@ -19,7 +20,7 @@ float sunMask(vec3 p) {
   float vertical=abs(mod(pane.x+.1925,.385)-.1925);
   mask*=smoothstep(.007,.036+edge,vertical);
   mask*=mix(smoothstep(.011,.042+edge,horizontal),1.,step(2.77,pane.y));
-  return mask*step(0.,d);
+  return mask*step(0.,d)*(1.-smoothstep(5.42,5.86,p.z));
 }`;
 
 const surface=`
@@ -54,6 +55,10 @@ vec3 clubLight(vec3 light, vec3 base, vec3 normal) {
   float lower=1.-smoothstep(.28,.92,p.y);
   vec3 warm=vec3(1.,.51,.18);
   light+=base*warm*(wall*1.77+pool*hot*1.14+table*hot*.29)*(1.-daylight*.64);
+  if(p.z>5.68){
+    float wash=lampPool(p,vec3(-2.42,1.86,7.42),vec3(.62,.69,.78));
+    light+=base*vec3(.92,.79,.64)*(.52+1.53*wash)*smoothstep(5.68,6.21,p.z);
+  }
   light+=base*vec3(.164,.286,.51)*exp(-abs(w.x-6.92)*1.02);
   if(daylight>.0)light+=base*vec3(1.,.65,.31)*sunMask(p)*daylight*(.43+max(0.,dot(N,normalize(vec3(1.,.336,-.28))))*1.72);
   if(surfaceType==1.) {
@@ -62,7 +67,7 @@ vec3 clubLight(vec3 light, vec3 base, vec3 normal) {
     light*=1.+.037*vein;
   }
   if(surfaceType==2.) {
-    float edge=min(1.775-w.x,.8875-w.z);
+    float edge=w.x<3.?min(1.775-w.x,.8875-w.z):min(1.775-w.z,.8875-abs(w.x-5.22));
     light*=.69+.31*smoothstep(0.,.068,edge);
     float weave=hash(floor(p.xz*1490.));
     light*=.94+.115*weave;
@@ -76,7 +81,11 @@ vec3 clubLight(vec3 light, vec3 base, vec3 normal) {
   }
   if(surfaceType==4.) {
     float rim=pow(1.-abs(dot(N,normalize(cameraPosition-p))),3.);
-    light+=vec3(.54,.31,.16)*rim*(.23+clubMenu*.69);
+    #ifdef CLUB_HAIR
+      light+=vec3(.41,.30,.23)*rim*(.087+clubMenu*.21);
+    #else
+      light+=vec3(.54,.31,.16)*rim*(.23+clubMenu*.69);
+    #endif
     light+=base*clubMenu*.14;
   }
   if(surfaceType!=4.){
@@ -148,7 +157,21 @@ export class Lighting {
       m.depthWrite=false;
     }
     const liquor=m.name==='Whisky'||m.name==='Honey';
+    const fibers=m.userData.fibers;
+    if(fibers){
+      prepareHair(m);
+      m.defines={...m.defines,CLUB_HAIR:1};
+    }
     m.onBeforeCompile=shader=>{
+      if(fibers)shadeHair(shader,m);
+      if(m.userData.pbr){
+        shader.uniforms.clubLevel={value:m.userData.level};
+        shader.fragmentShader='uniform float clubLevel;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+          vec3 grain=texture2D(map,vMapUv).rgb;
+          float fiber=clamp(dot(grain,vec3(.2126,.7152,.0722))/clubLevel,.22,2.4);
+          diffuseColor.rgb*=mix(1.,fiber,.77);
+        `);
+      }
       shader.uniforms.daylight=this.day;
       shader.uniforms.clubMenu=this.menu;
       shader.uniforms.surfaceType={value:surfaceType};
@@ -173,7 +196,7 @@ export class Lighting {
       shader.fragmentShader=surface+shader.fragmentShader.replace('#include <opaque_fragment>',
         'outgoingLight=clubLight(outgoingLight,diffuseColor.rgb,normal);\n#include <opaque_fragment>');
     };
-    m.customProgramCacheKey=()=>liquor?'club-liquid':'club-surface';
+    m.customProgramCacheKey=()=>fibers?'club-hair-'+fibers:liquor?'club-liquid':'club-surface';
     return m;
   }
 }

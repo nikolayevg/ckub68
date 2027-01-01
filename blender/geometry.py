@@ -112,7 +112,7 @@ class Mesh:
         if double:
             self.face(self.verts(points[::-1]), mat)
 
-    def loft(self, loops, mat, smooth=False, caps=True):
+    def loft(self, loops, mat, smooth=True, caps=True):
         last = None
         for k, loop in enumerate(loops):
             new = self.verts(loop)
@@ -130,22 +130,32 @@ class Mesh:
         x, y, z = center
         a, b, h = [s*.5 for s in size]
         f = min(a*.85, b*.85, h*.85, bevel)
-        r = min(max(f, r), a, b)
+        soft = mat in {"Tuft", "Upholstery", "Velvet", "Faience", "Porcelain"}
+        r = min(max(f, r), a*.999, b*.999)
+        if soft:
+            seg = max(6, seg)
+        elif r > .015:
+            seg = max(4, seg)
         profile = [(0, -h), (0, h)]
         if f:
-            profile = [(f*.95, -h), (0, -h+f), (0, h-f), (f*.95, h)]
-        self.loft([rc(x, y, z+dz, a-i, b-i, r-i, seg) for i, dz in profile], mat)
+            # Tangent rings along a quarter circle. Retain the large flat
+            # faces and give cushion silhouettes more samples than trim.
+            count = 5 if soft else 3 if f >= .014 else 2
+            lower = [(f*.994*(1-sin(t)), -h+f*(1-cos(t)))
+                     for t in (j*pi/(2*count) for j in range(count+1))]
+            profile = lower + [(d,-z) for d,z in lower[::-1]]
+        self.loft([rc(x, y, z+dz, a-i, b-i, r-i, seg) for i, dz in profile], mat, smooth=r>0)
 
-    def body(self, profile, mat, n=16, power=1, smooth=False, twist=0, caps=True):
+    def body(self, profile, mat, n=16, power=1, smooth=True, twist=0, caps=True):
         # z, x radius, y radius, optional y and x offset, optional exponent
         self.loft([circle(row[4] if len(row)>4 else 0, row[3] if len(row)>3 else 0,
                           row[0], row[1], row[2], n, row[5] if len(row)>5 else power, twist)
                    for row in profile], mat, smooth, caps)
 
-    def lathe(self, x, y, profile, mat, n=20, smooth=False, caps=True):
+    def lathe(self, x, y, profile, mat, n=20, smooth=True, caps=True):
         self.loft([circle(x, y, z, r, r, n) for z, r in profile], mat, smooth, caps)
 
-    def orb(self, center, size, mat, n=12, m=8, smooth=False, power=1):
+    def orb(self, center, size, mat, n=12, m=8, smooth=True, power=1):
         x, y, z = center
         a, b, h = size
         self.loft([circle(x, y, z+h*sin(t), a*cos(t), b*cos(t), n, power)
@@ -207,6 +217,21 @@ class Mesh:
         data.polygons.foreach_set('material_index', self.ids)
         data.polygons.foreach_set('use_smooth', self.shading)
         data.update()
+        if any('metres' in mat for mat in data.materials):
+            # Box projection in metres keeps the scale uniform over large
+            # assembled meshes, including the sides of upholstered panels.
+            layer = data.uv_layers.new(name="ClubUV")
+            for polygon in data.polygons:
+                scale = data.materials[polygon.material_index].get('metres')
+                if not scale:
+                    continue
+                normal = polygon.normal
+                axis = max(range(3),key=lambda k:abs(normal[k]))
+                u,v = ((1,2),(0,2),(0,1))[axis]
+                sign = (1 if normal[axis]>0 else -1)*(-1 if axis==1 else 1)
+                for j in polygon.loop_indices:
+                    point = data.vertices[data.loops[j].vertex_index].co
+                    layer.data[j].uv = (point[u]*sign/scale, point[v]/scale)
         obj = bpy.data.objects.new(name, data)
         bpy.context.collection.objects.link(obj)
         obj.parent = parent
@@ -217,12 +242,20 @@ class Mesh:
 def export(name, animated=False):
     bpy.context.scene.frame_set(0)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, name+'.blend'), compress=True)
+    # Keep packed PBR maps editable in Blender. On the web one set of maps
+    # is shared between differently tinted materials and all table copies.
+    for mat in bpy.data.materials:
+        if 'metres' in mat:
+            tree=mat.node_tree
+            for link in list(tree.links):
+                if link.to_node.type=='BSDF_PRINCIPLED':
+                    tree.links.remove(link)
     bpy.ops.export_scene.gltf(
         filepath=os.path.join(OUTPUT, name+'.glb'), export_format='GLB', export_extras=True,
         export_animations=animated, export_animation_mode='ACTIONS',
         export_force_sampling=True, export_optimize_animation_size=True,
         export_anim_single_armature=True, export_frame_range=False, export_anim_slide_to_zero=True,
         export_yup=True, export_materials='EXPORT', export_cameras=False, export_lights=False,
-        export_texcoords=False, export_normals=True, export_apply=False,
+        export_texcoords=True, export_normals=True, export_apply=False,
         export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True
     )

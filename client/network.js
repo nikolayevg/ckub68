@@ -1,4 +1,4 @@
-import {clamp} from '../physics.cjs';
+import {clamp,strokeEnd} from '../physics.cjs';
 import {drinkTime,holdTime,sipEnd} from '../movement.cjs';
 
 const interval=72;
@@ -34,9 +34,11 @@ class Remote {
     this.drinkStart=value.drink>=0?now-age-value.drink:-10;
     this.received=now;
     this.target=target;
-    if(!this.value)this.value={...target,aim:target.aim&&{...target.aim}};
+    if(!this.value||Math.hypot(target.x-this.value.x,target.y-this.value.y)>3)this.value={...target,aim:target.aim&&{...target.aim}};
     const v=this.value;
     v.look=target.look;
+    v.kind=target.kind;
+    v.act=target.act;
     v.skin=target.skin;
     v.slow=target.slow;
     v.speed=target.speed;
@@ -51,7 +53,7 @@ class Remote {
       v.swirl.phase=target.swirl.phase;
       v.swirl.sips=target.swirl.sips;
     }
-    if(!aim||v.aim?.id!==aim.id)v.aim=aim&&{...aim};
+    if(!aim||v.aim?.id!==aim.id||v.aim.table!==aim.table)v.aim=aim&&{...aim};
   }
 
   sample(now,dt){
@@ -76,6 +78,7 @@ class Remote {
       const travel=clamp(now-this.received,0,.19);
       p.swirl.angle=angle(p.swirl.angle,t.swirl.angle+t.swirl.speed*travel,f);
     }
+    if(p.act)p.act={...t.act,time:t.act.time+Math.min(now-this.received,.36)};
     if(now-this.received>.45)p.walking=false;
     return p;
   }
@@ -95,23 +98,57 @@ export class Room {
   constructor(key,data,hooks){
     this.key=key;
     this.hooks=hooks;
-    this.data=data;
     this.room=data.room;
-    this.me=data.me;
-    this.remote=new Remote();
-    this.remote.receive(data,performance.now()/1000);
+    this.id=data.id;
+    this.remotes=new Map();
+    this.receive(data);
     this.error='';
     this.sending=this.active=this.closed=false;
   }
 
+  receive(packet){
+    const now=performance.now()/1000;
+    this.clock=packet.now-now*1000;
+    this.table=packet.table;
+    this.me=packet.me;
+    const active=packet.tables[this.table];
+    this.peerId=active?.players[1-this.me];
+    this.data={rev:0,turn:0,score:[0,0],again:[],win:null,peer:false,...active,...packet};
+    const here=new Set(),aims=new Map();
+    this.occupied=new Set();
+    for(const [table,t] of packet.tables.entries()){
+      if(t.aim)aims.set(t.players[t.turn],{...t.aim,table});
+    }
+    for(const actor of packet.actors){
+      here.add(actor.id);
+      if(actor.seat>=0)this.occupied.add(actor.seat);
+      if(!this.remotes.has(actor.id))this.remotes.set(actor.id,new Remote());
+      this.remotes.get(actor.id).receive({actor,now:packet.now,peer:true,aim:aims.get(actor.id)},now);
+    }
+    for(const id of this.remotes.keys())if(!here.has(id))this.remotes.delete(id);
+  }
+
+  sample(now,dt,strokes){
+    const others=[];
+    let peer=null;
+    for(const [id,remote] of this.remotes){
+      let p=remote.sample(now,dt);
+      const aim=strokes.get(id);
+      if(aim&&aim.stroke<strokeEnd)p={...p,aim,skin:aim.skin,look:aim.look,smoke:-1};
+      if(this.peerId===id)peer=p;
+      else others.push(p);
+    }
+    return {peer,others};
+  }
+
   get allowed(){
     const d=this.data;
-    return !this.error&&!this.sending&&d.peer&&!d.wait&&d.win===null&&d.turn===this.me;
+    return this.me>=0&&!this.error&&!this.sending&&d.peer&&!d.wait&&d.win===null&&d.turn===this.me;
   }
 
   send(op,payload={}){
     if(this.closed||this.sending)return;
-    this.queued={op,...payload,rev:this.data.rev};
+    this.queued={op,table:this.table,...payload,rev:this.data.rev};
     this.sending=true;
     this.wake();
     this.hooks.changed();
@@ -133,19 +170,18 @@ export class Room {
     if(this.closed||this.active)return;
     this.active=true;
     const start=performance.now();
-    const cmd=this.queued||{op:'poll',rev:this.data.rev,aim:this.allowed?this.hooks.aim():null,theme:this.theme};
+    const cmd=this.queued||{op:'poll',table:this.table,rev:this.data.rev,aim:this.allowed?this.hooks.aim():null,theme:this.theme};
     this.queued=null;
     try{
-      const data=await request({...cmd,room:this.room,token:this.key,actor:this.hooks.presence()});
+      const data=await request({...cmd,versions:this.data.tables.map(t=>t.rev),room:this.room,token:this.key,actor:this.hooks.presence()});
       if(this.closed)return;
       const previous=this.data;
       if(cmd.op!=='poll')this.sending=false;
       const recovered=!!this.error;
       this.error='';
       if(cmd.theme===this.theme)this.theme=null;
-      this.remote.receive(data,performance.now()/1000);
-      this.data=data;
-      this.hooks.packet(data,previous,recovered||cmd.op!=='poll');
+      this.receive(data);
+      this.hooks.packet(this.data,previous,recovered||cmd.op!=='poll');
     }catch(error){
       if(this.closed)return;
       if(cmd.op!=='poll')this.sending=false;
@@ -155,7 +191,7 @@ export class Room {
       this.active=false;
       const delay=Math.max(15,interval-(performance.now()-start));
       if(!this.closed)this.timer=setTimeout(()=>this.poll(),this.queued?0:this.error?1250:
-        !this.data.peer?680:document.hidden?390:delay);
+        document.hidden?390:!this.data.actors.length?240:delay);
     }
   }
 

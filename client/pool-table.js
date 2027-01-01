@@ -5,7 +5,7 @@ import {BED} from './avatar.js';
 export function poolTable(hall){
  const old=hall.children.find(o=>o.name.startsWith('SideMatchTable')&&o.position.x>4);
  if(!old)throw Error('Missing right-hand table');
- old.removeFromParent();
+
  const g=new Group();g.name='EightTable';g.rotation.y=Math.PI/2;g.position.x=5.22;hall.add(g);
  const {A,B,rails,holes}=pyramid.eight;
  function add(geo,x,y,h,color,name='Wood'){
@@ -37,5 +37,6 @@ export function poolTable(hall){
   add(new CylinderGeometry(r+.014,r+.014,.008,36),x,y,.004,0x36211c);
   add(new CylinderGeometry(r,r,.002,36),x,y,.008,0x070b10);
  }
- return g;
+ g.visible=false;
+ return {g,old};
 }

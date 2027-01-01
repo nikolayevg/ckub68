@@ -1,13 +1,23 @@
-const {command:call,rooms:tables,clearance:space,cushion:railHit}=require('./game.cjs');
+const {command:api,rooms:tables,clearance:space,cushion:railHit}=require('./game.cjs');
+function call(p){
+ const d=api({table:0,versions:[p.rev],...p});
+ const focus=d.tables?.[d.table];
+ return {...focus,...d,actor:d.actors?.find(a=>a.id===focus?.players[1-d.me])};
+}
 function ok(v,msg){if(!v)throw Error(msg)}
 function deny(p){let bad=false;try{call(p)}catch{bad=true}ok(bad,'must reject '+p.op)}
 const t='a'.repeat(48),u='b'.repeat(48);
-const a=call({op:'create',token:t}),room=a.room,r=tables.get(room);
+const a=call({op:'create',token:t}),room=a.room,r=tables.get(room).tables[0];
 const shot={op:'shoot',token:t,room,id:0,x:-.94,y:0,angle:0,power:4,side:0,lift:0,rev:a.rev};
 deny(shot);
-const b=call({op:'join',room,token:u});
+ok(call({op:'join',room,token:u}).me===-1,'walk-in');
+ok(call({op:'register',room,token:t}).me===0,'register first');
+deny(shot);
+const b=call({op:'register',room,token:u});
+shot.rev=b.rev;
 ok(b.me===1&&b.peer,'join');
-deny({op:'join',room,token:'c'.repeat(48)});
+ok(call({op:'join',room,token:'c'.repeat(48)}).me===-1,'guest');
+deny({op:'register',room,token:'c'.repeat(48)});
 deny({...shot,token:u});deny({...shot,id:1});deny({...shot,x:0});deny({...shot,side:.7});deny({...shot,power:6});
 const before=JSON.stringify(r.q);
 deny({...shot,x:-1.3,angle:Math.PI});
@@ -18,7 +28,7 @@ ok(view.skin===3&&view.side===.24&&view.lift===.1,'cue appearance');
 const c=call({...shot,skin:3});
 ok(c.last.skin===3,'replay skin');
 ok(c.last.contact&&c.shots===1&&c.wait>0,'break');
-deny(shot);deny({...shot,rev:c.rev,token:r.tokens[r.turn]});
+deny(shot);deny({...shot,rev:c.rev,token:[t,u][r.turn]});
 r.until=0;
 deny(shot);
 const reconnect=call({op:'join',room,token:u});
@@ -102,6 +112,8 @@ const duel=call({op:'create',token:p1,theme:'day'});
 const owner={room:duel.room,token:p1},guest={room:duel.room,token:p2};
 const joined=call({op:'join',...guest});
 assert.equal(joined.theme,'day');
+call({op:'register',...owner});
+duel.rev=call({op:'register',...guest}).rev;
 const actor={...pose,walking:true,speed:walkSpeed(0),left:1,forward:0,smoke:1.24,look:styled,skin:3};
 const command={op:'poll',rev:duel.rev,...owner,actor,theme:'night'};
 call(command);
@@ -125,7 +137,7 @@ for(const [id,s] of seats.entries()){
  assert(clear(p.x,p.y),'blocked approach to seat '+id);
  assert.equal(seatChoice(p),id);
  assert.notEqual(seatChoice(p,id),id);
- const seated=readWalk({...p,seat:id,walking:true,drink:1},pose);
+ const seated=readWalk({...p,seat:id,walking:true,drink:1},pose,new Set(),s.bar>=0?{spot:s.bar,kind:0}:null);
  assert.equal(seated.seat,id);
  assert(!seated.walking);
  assert.equal(seated.bar,s.bar);
@@ -136,7 +148,8 @@ for(const [id,s] of barSpots.entries()){
  const p={...pose,x:s.x,y:s.y};
  assert(clear(p.x,p.y));
  assert.equal(barChoice(p),id);
- assert.equal(readWalk({...p,drink:holdTime},pose).bar,id);
+ assert.equal(readWalk({...p,drink:holdTime},pose).bar,-1);
+ assert.equal(readWalk({...p,drink:holdTime},pose,new Set(),{spot:id,kind:0}).bar,id);
 }
 for(const seat of [-5,NaN,'0',18,null,[],0,1.25]){
  const far=readWalk({...pose,seat,drink:1,bar:0},pose);
@@ -145,6 +158,10 @@ for(const seat of [-5,NaN,'0',18,null,[],0,1.25]){
 }
 const stool={...actor,x:seats[0].x,y:-2.7,seat:0,drink:holdTime,bar:0,
  swirl:{phase:'hold',x:.41,y:-.39,angle:2.81,speed:7.8,sips:1}};
+call({...owner,op:'order',actor:{...stool,drink:-1},kind:0});
+deny({...owner,op:'collect',actor:stool});
+tables.get(duel.room).club.orders[0].start-=8000;
+assert.equal(call({...owner,op:'collect',actor:stool}).collected.spot,0);
 call({...command,actor:stool,aim:shot});
 const conflict=call({...command,...guest,actor:stool});
 assert.equal(conflict.busySeat,0);
@@ -163,11 +180,16 @@ assert.equal(call({...command,actor:stool}).busySeat,undefined);
 assert.equal(call({...guest,op:'join'}).self.seat,-1);
 const counter={...stool,seat:-1,x:0,y:-3.31,bar:5};
 call({...command,actor:counter});
-assert.equal(call({...command,...guest,actor:counter}).busyBar,5);
-const clamped=readWalk({...counter,swirl:{x:Infinity,y:-20,sips:46,speed:-600,angle:NaN}},pose);
+assert.equal(call({...command,...guest,actor:counter}).actors[0].drink,-1);
+call({...owner,op:'order',actor:counter,kind:1});
+deny({...guest,op:'order',actor:counter,kind:0});
+call({...owner,op:'cancel'});
+call({...guest,op:'register',actor:startPlace(1)});
+duel.rev=call({...owner,op:'poll'}).rev;
+const clamped=readWalk({...counter,swirl:{x:Infinity,y:-20,sips:46,speed:-600,angle:NaN}},pose,new Set(),{spot:5,kind:0});
 assert.deepEqual(clamped.swirl,{phase:'hold',x:0,y:-1,sips:3,speed:-10.6,angle:0});
 console.log('PASS: 18 separate seats, bar proximity, drink ownership, release and recovery');
-const game=tables.get(duel.room);
+const game=tables.get(duel.room).tables[0];
 game.wear=[4,3];
 const chalk={...owner,op:'chalk',rev:duel.rev,actor};
 deny({...chalk,...guest});
@@ -205,7 +227,7 @@ for(const o of replica){
 call({...guest,op:'leave'});
 assert(!call({...owner,op:'poll',rev:match.rev}).peer);
 call({...owner,op:'leave'});
-assert.equal(call({...guest,op:'join'}).me,1);
+assert.equal(call({...guest,op:'join'}).me,-1);
 clean(Date.now()+2*60*60*1000+1000);
 assert(!tables.has(duel.room));
 console.log('PASS: appearance, walk constraints, theme, pocket paths, mid-shot replay, room retention');

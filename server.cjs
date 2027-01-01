@@ -2,14 +2,18 @@
 const http=require('node:http'), fs=require('node:fs'),path=require('node:path');
 const {command,clean}=require('./game.cjs');
 const mime={html:'text/html',css:'text/css',js:'text/javascript',txt:'text/plain'};
-const pages=new Map();
-for(const name of ['Pyramid.html','public/club.js','public/models.js','public/fonts.css','public/style.css','public/LICENSES.txt']){
- const file=path.join(__dirname,name);
- const data=fs.readFileSync(file);
- pages.set('/'+name,{data,type:mime[path.extname(name).slice(1)]+'; charset=utf-8',
-  tag:'"'+data.length+'-'+Math.trunc(fs.statSync(file).mtimeMs)+'"'});
+function loadPages(){
+ const pages=new Map();
+ for(const name of ['Pyramid.html','public/club.js','public/models.js','public/fonts.css','public/style.css','public/LICENSES.txt']){
+  const file=path.join(__dirname,name);
+  const data=fs.readFileSync(file);
+  pages.set('/'+name,{data,type:mime[path.extname(name).slice(1)]+'; charset=utf-8',
+   tag:'"'+data.length+'-'+Math.trunc(fs.statSync(file).mtimeMs)+'"'});
+ }
+ pages.set('/',pages.get('/Pyramid.html'));
+ return pages;
 }
-pages.set('/',pages.get('/Pyramid.html'));
+let pages=loadPages();
 function createServer(){return http.createServer((req,res)=>{
  function send(code,obj){
   res.writeHead(code,{'Content-Type':'application/json; charset=utf-8',
@@ -41,6 +45,10 @@ function createServer(){return http.createServer((req,res)=>{
  });
 })}
 if(require.main===module){
+ // Swap the whole client together, preserving in-memory multiplayer rooms.
+ if(process.platform!=='win32')process.on('SIGHUP',()=>{
+  try{pages=loadPages()}catch(error){console.error('Client reload failed',error.message)}
+ });
  setInterval(clean,60000).unref();
  const server=createServer();
  server.requestTimeout=15000;

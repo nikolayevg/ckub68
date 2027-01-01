@@ -1,4 +1,4 @@
-import {pool,paint,localPoint,A,B,R,contactTime,clamp,holes,hyp,TAU} from './table.js';
+import {pool,paint,A,B,R,contactTime,clamp,holes,hyp,TAU} from './table.js';
 import {setup,dot,$,sphere} from './panels.js';
 import {drawForecast} from './forecast.js';
 
@@ -40,7 +40,6 @@ export function mini(q,local,peer,block,highlight,limited){
   }
   function marker(p,color){
     if(!p||p.aim)return;
-    if(pool){const [x,y]=localPoint(p.x,p.y);p={x,y,a:p.a+Math.PI/2}}
     const t=Math.max(1,Math.abs(p.x)/(A+8/s),Math.abs(p.y)/(B+8/s));
     c.save();
     c.translate(s*p.x/t,s*p.y/t);c.rotate(p.a);

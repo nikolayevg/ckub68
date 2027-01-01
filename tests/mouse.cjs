@@ -12,13 +12,13 @@ const file=pathToFileURL('dist/Club68.html').href;
   p.setDefaultTimeout(12000);
   await p.goto(file);
   await p.click('#graphics');
-  for(const [id,value] of [['walkMouse',200],['aimMouse',50]]){
+  for(const [id,value] of [['lookSensitivity',200],['aimSensitivity',50]]){
    await p.locator('#'+id).evaluate((o,v)=>{o.value=v;o.dispatchEvent(new Event('input'))},value);
   }
   await p.click('#applyVideo');
   await p.reload();
-  assert.equal(await p.inputValue('#walkMouse'),'200');
-  assert.equal(await p.inputValue('#aimMouse'),'50');
+  assert.equal(await p.inputValue('#lookSensitivity'),'200');
+  assert.equal(await p.inputValue('#aimSensitivity'),'50');
   await p.click('#solo');
   const lock=()=>p.waitForFunction(()=>document.pointerLockElement===document.getElementById('scene'));
   await lock();
@@ -44,8 +44,11 @@ const file=pathToFileURL('dist/Club68.html').href;
   await f.click('#solo');
   await f.waitForFunction(()=>Number.isFinite(window.testAngle)&&!document.pointerLockElement);
   const angle=()=>f.evaluate(()=>window.testAngle);
+  // Unlocked LookMotion uses absolute canvas coordinates, not movementX.
+  await p.mouse.move(640,400);
+  await p.waitForTimeout(250);
   const start=await angle();
-  await f.locator('#scene').dispatchEvent('mousemove',{movementX:10});
+  await p.mouse.move(650,400);
   await f.waitForFunction(a=>window.testAngle!==a,start);
   assert(Math.abs((await angle())-start-.092)<1e-5);
   await p.mouse.move(640,400);

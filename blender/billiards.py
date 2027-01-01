@@ -1,5 +1,6 @@
 """Furniture, inlaid cue and the playing set. Coordinates match the physics table."""
-from geometry import Mesh, circle, empty, material, pi, tau, cos, sin
+from geometry import Mesh, circle, rc, empty, material, pi, tau, cos, sin, Vector
+from mathutils.geometry import tessellate_polygon
 from math import acos, asin
 
 A, B, BED = 1.775, .8875, .9
@@ -26,6 +27,27 @@ def finishes():
     material("Chalk", "5995ca")
 
 
+def slate(m, z, width, depth, thickness, rounding, mat):
+    # Cut the actual six holes through the substrate. The centres of the
+    # side pockets are outside the cloth but inside this supporting slab.
+    bottom, top = z-thickness/2, z+thickness/2
+    outline = rc(0,0,top,width/2,depth/2,rounding,9)
+    m.loft([[(x,y,bottom) for x,y,_ in outline],outline],mat,caps=False)
+    loops = [outline]
+    for sign in (-1,1):
+        for side in (-1,0,1):
+            hole = circle((A-.012)*side,sign*(B-.012 if side else B+.018),
+                          top,.055 if side else .051,.055 if side else .051,64)[::-1]
+            loops.append(hole)
+            m.loft([[(x,y,bottom) for x,y,_ in hole],hole],"Pocket",caps=False)
+    points = [p for ring in loops for p in ring]
+    ids = m.verts(points)
+    base = m.verts((x,y,bottom) for x,y,_ in points)
+    for tri in tessellate_polygon([[Vector(p) for p in ring] for ring in loops]):
+        m.face([ids[j] for j in tri],mat)
+        m.face([base[j] for j in tri[::-1]],mat)
+
+
 def table():
     m = Mesh()
     # Six turned legs and a paneled walnut frame
@@ -41,8 +63,8 @@ def table():
     m.box((0, 0, .746), (3.61, 1.83, .222), "TableWood", .025, .08)
     m.box((0, 0, .661), (3.645, 1.86, .043), "TableDark", .011, .08)
     m.box((0, 0, .686), (3.638, 1.86, .008), "Brass", .003, .075)
-    m.box((0, 0, .841), (3.70, 1.925, .076), "TableDark", .012, .08)
-    m.box((0, 0, .875), (3.805, 2.035, .022), "Burl", .005, .102)
+    slate(m,.841,3.70,1.925,.076,.08,"TableDark")
+    slate(m,.875,3.805,2.035,.022,.102,"Burl")
     for side in (-1, 1):
         for x in (-.90, .90):
             m.box((x, side*.921, .76), (1.47, .024, .106), "Burl", .01)
@@ -59,7 +81,7 @@ def table():
         # True curved cut-outs rather than black spots painted on the cloth
         edge = []
         def arc(x, y, r, a, b):
-            edge.extend((x+r*cos(a+(b-a)*i/16), y+r*sin(a+(b-a)*i/16), 0) for i in range(17))
+            edge.extend((x+r*cos(a+(b-a)*i/32), y+r*sin(a+(b-a)*i/32), 0) for i in range(33))
         d = asin(.012/.052)
         t = asin(.018/.048)
         arc(A-.012, B-.012, .052, d-pi/2, -pi-d)
@@ -79,6 +101,9 @@ def table():
                 with m.at(rot=(0, 0, 0 if sign==1 else pi)):
                     with m.at(rot=(0, 0, angle)):
                         with m.at((cx, cy, 0)):
+                            # Felt continues under the chamfered lower edge
+                            # of each cushion, right up to the pocket jaws.
+                            m.box((0,.012,-.004),(length,.034,.007),"Rubber")
                             m.box((0, .026, .019), (length, .052, .043), "Rubber", .004)
                             m.box((0, .026, .042), (length, .052, .012), "Cloth", .003)
                             m.box((0, .004, .041), (length-.005, .005, .006), "RailHighlight", .001)
@@ -98,19 +123,22 @@ def table():
                     # The outside of the leather lip rises to meet the rail.
                     def rim(radius, offset=0, outer=False):
                         points = []
-                        for i in range(48):
-                            u,v = cos(tau*i/48),sin(tau*i/48)
+                        for i in range(96):
+                            u,v = cos(tau*i/96),sin(tau*i/96)
                             t = max(v,u*x*sign) if x else v
-                            height = min(1,max(0,(t+.05 if x else t+.7)*2.1))
+                            # The green playing surface ends 12 mm OUTSIDE
+                            # each corner pocket centre. Do not start lifting
+                            # the brass at the centreline, under the cloth.
+                            height = min(1,max(0,(t-(.012/r if x else -.018/r))*3.6))
                             size = radius
                             if outer and t>0:
                                 size += (.101 if x else .072)*height
                                 size = min(size, (.157 if x else .127)/t)
-                            points.append((size*u,size*v,height*.044-.003+offset))
+                            points.append((size*u,size*v,height*.044-.0038+offset))
                         return points
                     m.loft([rim(r+.012,-.003,True),rim(r+.007)],"Brass",caps=False)
-                    m.loft([rim(r+.008,.001),rim(r,.002),rim(r,-.054)],"Pocket",caps=False)
-                    m.panel(circle(0,0,-.015,r,r,40),"Pocket")
+                    m.loft([rim(r+.008,.001),rim(r,.002),circle(0,0,-.041,r-.001,r-.001,96)],"Pocket",caps=False)
+                    m.panel(circle(0,0,-.040,r,r,64),"Pocket")
     return m.finish("MatchTable")
 
 
@@ -231,7 +259,6 @@ def cue():
 
 
 def build():
-    finishes()
     table()
     lights()
     balls()
