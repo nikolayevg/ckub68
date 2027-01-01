@@ -2,63 +2,49 @@
 // Real local game and two independent browser contexts on a loopback server.
 // Run with CLUB_CAPTURE=1 to retain screenshots under test-results.
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {createServer}=require('../server.cjs');
 const {rooms}=require('../game.cjs');
-const errors=[];
-const file=pathToFileURL(path.resolve(process.env.CLUB_FILE||path.join(__dirname,'../Pyramid.html'))).href;
-const paused=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function until(test,label){
-  const limit=Date.now()+6500;
-  while(!test()){
-    if(Date.now()>limit)throw Error('Timed out waiting for '+label);
-    await paused(40);
+const {options}=require('../profiles.cjs');
+const {errors,file,paused,until,capture,page,check,press,hold,mode,cursor,look,locked,relative,selectYellow}=require('./web.cjs');
+async function walkToSeat(p,key,travelMs=0){
+  const control=p.locator('[data-walk='+key+']');
+  await control.hover();
+  await p.mouse.down();
+  try{
+    await p.locator('[data-walk='+key+'].pressed').waitFor();
+    if(!travelMs)await p.locator('#sit').waitFor({timeout:20000});
+    else{
+      // The simulation caps a single movement step at 110 ms. On a
+      // software renderer wall time alone cannot predict walking distance.
+      await p.evaluate(ms=>new Promise(resolve=>{
+        let last;
+        function advance(t){
+          if(last!==undefined)ms-=Math.min(110,t-last);
+          last=t;
+          if(ms>0)requestAnimationFrame(advance);
+          else resolve();
+        }
+        requestAnimationFrame(advance);
+      }),travelMs);
+    }
+  }finally{await p.mouse.up()}
+}
+async function checkShotPanel(p){
+  for(const id of ['power','hit']){
+    const accessible=await p.locator('#'+id).evaluate(el=>{
+      const {left,right,top,bottom}=el.getBoundingClientRect();
+      const target=document.elementFromPoint((left+right)/2,(top+bottom)/2);
+      return left>=innerWidth/2&&right<=innerWidth&&top>=0&&bottom<=innerHeight&&el.contains(target);
+    });
+    assert(accessible,id+' must be reachable on the right');
   }
 }
-async function capture(p,name){
-  if(process.env.CLUB_CAPTURE)await p.screenshot({path:'test-results/'+name+'.png'});
-}
-async function page(browser,url,options={}){
-  const p=await browser.newPage({viewport:{width:1280,height:800},...options});
-  p.setDefaultTimeout(9000);
-  p.on('dialog',dialog=>dialog.accept());
-  p.on('pageerror',err=>errors.push(err.stack));
-  p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
-  await p.goto(url);
-  await p.locator('#loading').waitFor({state:'hidden',timeout:30000});
-  return p;
-}
-async function check(p){
-  assert.equal(await p.evaluate(()=>document.getElementById('scene').getContext('webgl2').getError()),0);
-  assert.deepEqual(errors,[]);
-}
-async function press(p,key){await p.keyboard.press(key)}
-async function hold(p,key,time){
-  await p.keyboard.down(key);
-  await paused(time);
-  await p.keyboard.up(key);
-}
-async function mode(p,value){
-  await p.waitForFunction(value=>document.getElementById('mode').textContent===value,value);
-}
-async function cursor(p){
-  if(await p.locator('#crosshair').isVisible())await press(p,'Tab');
-  await p.waitForFunction(()=>!document.pointerLockElement);
-}
-async function look(p){
-  await p.locator('#crosshair').waitFor();
-  assert.doesNotMatch(await p.textContent('#controls'),/вернуться к обзору/);
-}
-async function selectYellow(p,x=-.94075,y=0){
-  await cursor(p);
-  const el=p.locator('#map');
-  const box=await el.boundingBox();
-  const scale=Math.min((box.width-23)/3.55,(box.height-22)/1.775);
-  await el.click({position:{x:box.width/2+x*scale,y:box.height/2+y*scale}});
-  await mode(p,'Прицел');
-  await p.locator('#hit:enabled').waitFor();
+async function checkSensitivity(p,look,aim){
+  for(const [name,value] of Object.entries({look,aim})){
+    assert.equal(await p.inputValue('#'+name+'Sensitivity'),String(value));
+    assert.equal(await p.textContent('#'+name+'Value'),value+'%');
+  }
 }
 async function offline(browser){
   const p=await page(browser,file);
@@ -67,6 +53,10 @@ async function offline(browser){
   assert(await p.locator('#create').isHidden());
   await p.click('#dismiss');
   await p.click('#graphics');
+  await checkSensitivity(p,100,100);
+  await p.fill('#lookSensitivity','5');
+  await p.fill('#aimSensitivity','300');
+  await checkSensitivity(p,5,300);
   assert(await p.isChecked('#numberAssist'));
   await p.uncheck('#numberAssist');
   await p.click('[data-quality=high]');
@@ -74,6 +64,10 @@ async function offline(browser){
   await p.click('[data-quality=eco]');
   assert(await p.locator('#scene').evaluate(c=>c.width*c.height<=520000));
   assert.equal(await p.getAttribute('[data-rate="30"]','aria-pressed'),'true');
+  await p.click('[data-rate="60"]');
+  await p.click('[data-quality=normal]');
+  await p.click('[data-quality=eco]');
+  assert.equal(await p.getAttribute('[data-rate="60"]','aria-pressed'),'true');
   await p.click('#fpsToggle');
   await p.click('#applyVideo');
   await p.click('#day');
@@ -93,11 +87,16 @@ async function offline(browser){
   assert.equal(await p.getAttribute('body','data-theme'),'day');
   assert.equal(await p.isChecked('#numberAssist'),false);
   await p.click('#graphics');
+  await checkSensitivity(p,5,300);
+  assert.equal(await p.getAttribute('[data-rate="60"]','aria-pressed'),'true');
+  await p.click('#resetSensitivity');
+  await checkSensitivity(p,100,100);
+  assert.equal(await p.isChecked('#numberAssist'),false);
   await p.check('#numberAssist');
   await p.click('#applyVideo');
   const style=await p.evaluate(()=>JSON.parse(localStorage['club68:style']));
   assert.equal(style.skin,1);
-  assert.deepEqual([style.look.face,style.look.hair,style.look.beard,style.look.top,style.look.wrap],[1,3,2,1,4]);
+  assert.deepEqual([style.look.face,style.look.hair,style.look.beard,style.look.top,style.look.wrap],[1,options.hair.length-1,options.beard.length-1,1,options.wrap.length-1]);
   assert(await p.locator('#fps').isVisible());
   await p.click('#customize');
   await p.click('#randomStyle');
@@ -106,9 +105,21 @@ async function offline(browser){
   await p.click('#night');
   await p.click('#solo');
   await p.locator('#crosshair.over').waitFor();
+  await locked(p);
+  await p.mouse.move(640,400);
+  await paused(130);
+  assert(await p.locator('#crosshair.over').isVisible(),'cursor recentering must not turn the player');
+  await cursor(p);
+  await p.click('#graphics');
+  await p.click('#applyVideo');
+  await paused(100);
+  assert(await p.evaluate(()=>!document.pointerLockElement),'Tab keeps the whole screen accessible');
+  await press(p,'Tab');
+  await locked(p);
   // Leave aim entered from the free cursor. A delayed unlock event from
   // the browser must not switch the returned camera back to cursor mode.
   await selectYellow(p);
+  await checkShotPanel(p);
   await press(p,'Escape');
   await mode(p,'Прогулка');
   await look(p);
@@ -116,6 +127,14 @@ async function offline(browser){
   await p.waitForFunction(()=>!document.pointerLockElement);
   await paused(90);
   await look(p);
+  await press(p,'KeyW');
+  await locked(p);
+  await p.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  await p.waitForFunction(()=>!document.pointerLockElement);
+  await p.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  assert(await p.evaluate(()=>!document.pointerLockElement),'focus alone must not capture the cursor');
+  await press(p,'KeyW');
+  await locked(p);
   await selectYellow(p);
   await p.click('#stance');
   await mode(p,'Прогулка');
@@ -205,11 +224,16 @@ async function offline(browser){
   await paused(1160);
   assert.equal(await p.getAttribute('#smoke','aria-pressed'),'true');
   await capture(p,'first-smoke');
+  // Cancel while the clip is still playing. A slow software renderer may
+  // take longer than the entire clip to produce both camera captures.
+  await press(p,'KeyC');
+  assert.equal(await p.getAttribute('#smoke','aria-pressed'),'false');
+  await press(p,'KeyC');
+  await paused(1160);
   await hold(p,'ArrowUp',822);
   await paused(695);
   await capture(p,'first-exhale');
-  await press(p,'KeyC');
-  assert.equal(await p.getAttribute('#smoke','aria-pressed'),'false');
+  await p.locator('#smoke[aria-pressed=false]').waitFor({state:'attached'});
   await selectYellow(p,-25*.06956,0);
   await paused(625);
   await capture(p,'rail-aim');
@@ -220,7 +244,7 @@ async function offline(browser){
   await capture(p,'rail-contact');
   await check(p);
   await p.close();
-  console.log('PASS: offline play, graphics, saved outfit and cue, pointer lock, break, training, pot, undo, first-person smoke, rail shot');
+  console.log('PASS: offline play, graphics, saved outfit and cue, simulated pointer lock, break, training, pot, undo, first-person smoke, rail shot');
 }
 async function mobile(browser){
   const p=await page(browser,file,{viewport:{width:390,height:844},hasTouch:true,isMobile:true});
@@ -239,17 +263,23 @@ async function mobile(browser){
   await mode(p,'Прицел');
   await paused(590);
   await capture(p,'touch-aim');
+  await checkShotPanel(p);
+  await p.setViewportSize({width:844,height:390});
+  await checkShotPanel(p);
   await p.tap('#hit');
   await mode(p,'Шары в игре');
-  await p.setViewportSize({width:844,height:390});
   await paused(300);
   await capture(p,'touch-shot');
   await p.reload();
   await p.tap('#solo');
-  await p.locator('[data-walk=KeyA]').click({delay:1950});
+  await walkToSeat(p,'KeyA');
   await p.tap('#sit');
   await mode(p,'У бара');
   await p.tap('#drink');
+  await p.tap('#catalogList button:first-child');
+  await p.locator('#drink:enabled').waitFor({timeout:15000});
+  await p.tap('#drink');
+  await mode(p,'Виски со льдом');
   await paused(1700);
   await p.setViewportSize({width:390,height:844});
   await paused(270);
@@ -262,8 +292,8 @@ async function mobile(browser){
   await mode(p,'Прогулка');
   await p.reload();
   await p.tap('#solo');
-  await p.locator('[data-walk=KeyD]').click({delay:2380});
-  await p.locator('[data-walk=KeyS]').click({delay:1060});
+  await walkToSeat(p,'KeyD',2320);
+  await walkToSeat(p,'KeyS');
   await p.tap('#sit');
   await mode(p,'На диване');
   assert(await p.locator('#drink').isHidden());
@@ -290,43 +320,78 @@ async function network(browser,base){
   await a.click('#create');
   await a.locator('#share').waitFor();
   const url=await a.inputValue('#invite');
-  const room=rooms.get(url.split('#table=')[1]);
-  assert(room);
+  const hall=rooms.get(url.split('#table=')[1]);
+  assert(hall);
+  const room=hall.tables[0];
+  const actors=()=>room.players.map(v=>v.actor);
   const b=await page(browser,url);
   await b.locator('body.net[data-screen=game]').waitFor();
   await a.locator('#lobby').waitFor({state:'hidden'});
+  await a.locator('#tables').waitFor();
+  await b.locator('#tables').waitFor();
+  await press(a,'KeyG');
+  await a.locator('#duel').waitFor();
+  await press(b,'KeyG');
   await a.locator('#watch').waitFor();
   await b.locator('#watch').waitFor();
-  assert.equal(room.actors[0].look.top,1);
-  assert.equal(room.actors[0].look.butt,4);
-  assert.equal(room.actors[0].skin,1);
+  assert.equal(actors()[0].look.top,1);
+  assert.equal(actors()[0].look.butt,4);
+  assert.equal(actors()[0].skin,1);
   await cursor(a);
   await a.click('#day');
   await b.locator('body[data-theme=day]').waitFor();
+  await a.click('#graphics');
+  await a.fill('#lookSensitivity','150');
+  await a.fill('#aimSensitivity','50');
+  await a.click('#applyVideo');
   await press(a,'Tab');
   await a.locator('#crosshair').waitFor();
-  const heading=room.actors[0].a;
+  await locked(a);
+  const {a:heading,pitch}=actors()[0];
+  await relative(a,150,-10); // warp from the captured point to screen centre
+  await relative(a,40,8);
+  await until(()=>Math.abs(actors()[0].a-heading)>.01,'mouse look');
+  assert(Math.abs(actors()[0].a-heading-40*.0046*1.5)<1e-6);
+  assert(Math.abs(actors()[0].pitch-pitch-8*.004*1.5)<1e-6);
+  await relative(a,0,-1080);
+  await relative(a,0,535);
+  await relative(a,-685,0);
+  await relative(a,-959,-534);
+  await relative(a,-40,-8);
+  await until(()=>Math.abs(actors()[0].a-heading)<1e-6,'restore heading');
+  assert(Math.abs(actors()[0].pitch-pitch)<1e-6,'vertical mouse jumps must not change pitch');
   await a.mouse.move(610,400);
   await a.mouse.move(692,401,{steps:4});
-  await until(()=>Math.abs(room.actors[0].a-heading)>.01,'free look without holding a button');
+  await until(()=>Math.abs(actors()[0].a-heading)>.01,'free look without holding a button');
   await cursor(a);
   await press(a,'KeyC');
   await a.keyboard.down('KeyA');
-  await until(()=>room.actors[0].walking&&room.actors[0].left>.95&&room.actors[0].smoke>0,'smoking and left step');
-  assert(Math.abs(room.actors[0].speed-1.74)<.001);
+  await until(()=>actors()[0].walking&&actors()[0].left>.95&&actors()[0].smoke>0,'smoking and left step');
+  assert(Math.abs(actors()[0].speed-1.74)<.001);
   await a.keyboard.up('KeyA');
   await press(b,'KeyV');
   await mode(b,'Наблюдение');
   await a.keyboard.down('KeyS');
   await a.keyboard.down('KeyD');
-  await until(()=>room.actors[0].left<-.6&&room.actors[0].forward<-.6,'backward diagonal');
-  assert(Math.abs(room.actors[0].speed-1.995)<.001);
+  await until(()=>actors()[0].left<-.6&&actors()[0].forward<-.6,'backward diagonal');
+  assert(Math.abs(actors()[0].speed-1.995)<.001);
   await a.keyboard.up('KeyS');
   await a.keyboard.up('KeyD');
-  await until(()=>!room.actors[0].walking,'stop');
+  await until(()=>!actors()[0].walking,'stop');
   await capture(b,'spectator-walk');
   await selectYellow(a);
+  await checkShotPanel(a);
   await until(()=>room.aim?.close,'aim');
+  const {angle,height}=room.aim;
+  await a.mouse.move(520,360);
+  await a.mouse.down();
+  await a.mouse.move(600,380);
+  await until(()=>Math.abs(room.aim.angle-angle)>.005,'mouse aim');
+  assert(Math.abs(room.aim.angle-angle-80*.00037*.5)<1e-6);
+  assert(Math.abs(room.aim.height-height+20*.00046*.5)<1e-6);
+  await a.mouse.move(520,360);
+  await a.mouse.up();
+  await until(()=>Math.abs(room.aim.angle-angle)<1e-6,'restore aim');
   await paused(670);
   await capture(a,'host-aim');
   await capture(b,'guest-aim');
@@ -360,34 +425,41 @@ async function network(browser,base){
   await a.locator('#watch').waitFor({state:'hidden'});
   await b.goto(url);
   await b.locator('body.net[data-screen=game]').waitFor({timeout:20000});
+  await b.locator('#tables').waitFor();
+  await press(b,'KeyG');
   await a.locator('#watch').waitFor();
-  assert.match(await b.textContent('#stats'),/Удары 1/);
+  assert.match(await b.textContent('#stats'),/Удары 0/);
   await b.keyboard.down('KeyD');
-  await until(()=>room.actors[1].y< -2.54,'walk to bar');
+  await until(()=>actors()[1].y< -2.54,'walk to bar');
   await b.keyboard.up('KeyD');
   await press(b,'KeyE');
   await mode(b,'У бара');
-  await until(()=>room.actors[1].seat>=0,'bar stool');
+  await until(()=>actors()[1].seat>=0,'bar stool');
   await press(a,'KeyV');
   await mode(a,'Наблюдение');
   await press(b,'KeyQ');
+  await b.click('#catalogList button:first-child');
+  await b.locator('#drink:enabled').waitFor({timeout:15000});
+  await press(b,'KeyQ');
   await mode(b,'Виски со льдом');
-  await until(()=>room.actors[1].swirl?.phase==='hold','pick up glass');
-  const headingAtBar=room.actors[1].a;
+  await until(()=>actors()[1].swirl?.phase==='hold','pick up glass');
+  const headingAtBar=actors()[1].a;
+  await b.mouse.down({button:'right'});
   for(let i=0;i<38;i++){
     await b.mouse.move(640+78*Math.cos(i*.21),400+78*Math.sin(i*.21));
   }
-  await until(()=>room.actors[1].swirl?.speed>1,'ice spinning');
-  const startAngle=room.actors[1].swirl.angle;
-  await until(()=>Math.abs(room.actors[1].swirl.angle-startAngle)>.19,'ice coasting');
-  assert.equal(room.actors[1].a,headingAtBar);
+  await b.mouse.up({button:'right'});
+  await until(()=>actors()[1].swirl?.speed>1,'ice spinning');
+  const startAngle=actors()[1].swirl.angle;
+  await until(()=>Math.abs(actors()[1].swirl.angle-startAngle)>.19,'ice coasting');
+  assert.equal(actors()[1].a,headingAtBar);
   await capture(a,'spectator-ice');
   await capture(b,'whisky');
   await b.mouse.click(640,400);
-  await until(()=>room.actors[1].swirl?.phase==='sip','visible sip');
+  await until(()=>actors()[1].swirl?.phase==='sip','visible sip');
   await paused(830);
   await capture(b,'drink');
-  await until(()=>room.actors[1].swirl?.sips===1,'glass stays in hand');
+  await until(()=>actors()[1].swirl?.sips===1,'glass stays in hand');
   await press(b,'KeyQ');
   await mode(b,'У бара');
   await press(b,'KeyT');
@@ -395,7 +467,7 @@ async function network(browser,base){
   await capture(b,'bar-stool');
   await press(b,'KeyE');
   await mode(b,'Прогулка');
-  await until(()=>room.actors[1].seat===-1&&room.actors[1].drink===-1,'left bar');
+  await until(()=>actors()[1].seat===-1&&actors()[1].drink===-1,'left bar');
   await press(a,'KeyV');
   await mode(a,'Прогулка');
   await check(a);

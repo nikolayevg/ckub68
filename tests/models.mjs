@@ -9,9 +9,14 @@ import {BallPrint} from '../client/ball-print.js';
 import {Air} from '../client/air.js';
 import {Club,gameView} from '../client/scene.js';
 import {Graphics} from '../client/graphics.js';
+import {LookMotion,MouseCapture} from '../client/mouse.js';
 import {Bar,LoungeMotion} from '../client/lounge.js';
 import {DrinkMotion} from '../client/drink.js';
-import {startPlace,walkSpeed,seats,holdTime} from '../movement.cjs';
+import {Service} from '../client/service.js';
+import {checkDarts} from './darts-visual.mjs';
+import {checkHands} from './hand-poses.mjs';
+import {startPlace,walk,walkSpeed,seats,holdTime} from '../movement.cjs';
+import {recordChange,records} from '../club.cjs';
 import {appearance,options} from '../profiles.cjs';
 import {A,B,R,ball,clearance,contactTime,holes,lineOfCue,railHeight,railWidth,step,strike,strokeEnd} from '../physics.cjs';
 
@@ -19,10 +24,60 @@ import {A,B,R,ball,clearance,contactTime,holes,lineOfCue,railHeight,railWidth,st
 const packed=readFileSync(new URL('../public/models.js',import.meta.url),'utf8');
 const models=JSON.parse(packed.slice(packed.indexOf('{'),packed.lastIndexOf('}')+1));
 const load=name=>new GLTFLoader().parseAsync(Uint8Array.from(gunzipSync(Buffer.from(models[name+'.glb'],'base64'))).buffer,'');
-const [hall,player,mechanism]=await Promise.all(['Hall','Player','Mechanisms'].map(load));
+const [hall,player,mechanism,staff]=await Promise.all(['Hall','Player','Mechanisms','Service'].map(load));
 for(const key of ['Day.jpg','Night.jpg'])assert(Buffer.from(models[key],'base64').length>100000);
 assert.notEqual(models['Day.jpg'],models['Night.jpg']);
 for(const node of ['MatchTable','Shades','Gallery','Cue','Ball00','Ball15'])assert(hall.scene.getObjectByName(node));
+
+const service=new Service(staff,m=>m,hall.scene);
+{
+  const spindle=hall.scene.getObjectByName('Spindle');
+  const center=spindle.getWorldPosition(new Vector3());
+  const club=service;
+  const record={track:0,previous:2,start:120};
+  const discPosition=node=>node.getWorldPosition(new Vector3()).distanceTo(center);
+  club.turntable(record,record.start);
+  assert(club.old.visible&&!club.vinyl.visible&&discPosition(club.old)<1e-5);
+  club.turntable(record,record.start+3150);
+  assert(!club.old.visible&&club.vinyl.visible&&discPosition(club.vinyl)>.2);
+  for(const [track,{duration}] of records.entries()){
+    let lastRadius=Infinity;
+    for(let i=0;i<11;i++){
+      club.turntable({...record,track},record.start+recordChange+duration*100*i);
+      assert(discPosition(club.vinyl)<1e-5,'record aligned with spindle');
+      const needle=club.needle.localToWorld(new Vector3(-.078,.002,.185)).sub(center);
+      const radius=Math.hypot(needle.x,needle.z);
+      assert(radius>.058&&radius<.161&&radius<lastRadius,'stylus follows grooves');
+      assert(Math.abs(needle.y-.0035)<.001,'stylus touches record');
+      lastRadius=radius;
+    }
+  }
+  for(const dir of [-1,1]){
+    const visitor={x:.4,y:5.87-dir*.28};
+    assert(club.doorGap<.005);
+    walk(visitor,0,.15*dir,club.doorGap);
+    assert.equal(visitor.y,5.87-dir*.28,'solid door until open');
+    for(let i=0;i<60;i++){
+      club.entrance([null,visitor],1/60);
+      walk(visitor,0,.041*dir,club.doorGap);
+    }
+    assert(club.doorGap>1&&dir*(visitor.y-5.87)>.65);
+    for(let i=0;i<75;i++)club.entrance([],1/60);
+  }
+  assert(club.doorGap<.005);
+  for(const direction of [1,-1]){
+    let previous;
+    for(let i=0;i<101;i++){
+      const walker={...startPlace(),x:0,y:5.87+direction*(i-50)*.03,a:direction*Math.PI/2};
+      const shot=gameView(walker,1.52,true,1.087);
+      if(previous)assert(shot.y*direction-previous.y*direction<.065,'camera passes through open doors smoothly');
+      previous=shot;
+    }
+    const walker={...startPlace(),x:0,y:5.87+direction*1.1,a:direction*Math.PI/2};
+    assert((gameView(walker,1.52,true,0).y-5.87)*direction>.2,'closed doors stop shoulder camera');
+  }
+  console.log('PASS: disc pickup, 3 centred records, stylus contact, two-way sliding doors and clearance');
+}
 
 function vertices(name,material){
   const found=new Set();
@@ -41,7 +96,7 @@ for(const i of options.face.keys()){
   for(const k of options.hair.keys()){
     const cap=vertices('Haircut'+k,'HairFade');
     const seam=[...cap].filter(point=>face.has(point));
-    assert.equal(seam.length,32,'head / hair seam '+i+'/'+k);
+    assert.equal(seam.length,64,'head / hair seam '+i+'/'+k);
   }
 }
 attachParts(player.scene,'Player');
@@ -190,7 +245,7 @@ for(const [x,y,angle,side,lift] of [
     }
   }
 }
-console.log('PASS: flexible wrist, watch, four outfits, rail clearance, spin offsets, draw and transitions');
+console.log('PASS: flexible wrist, watch, all outfits, rail clearance, spin offsets, draw and transitions');
 
 // The first-person camera must see a connected avatar at the downward
 // limit. Check both the cigarette and the exhaled smoke in camera space.
@@ -227,6 +282,7 @@ for(const pitch of [-1.05,-.74,0,.355,.82,1.39]){
 console.log('PASS: first-person body, walking and stationary smoking, look up/down, cancellation');
 
 const lounge=new LoungeMotion(player.animations);
+checkHands(avatar,base,lounge);
 const drinks=new Bar(hall.scene,m=>m,player.animations);
 const glass=new DrinkMotion();
 const matrixAt=(name,id)=>{
@@ -260,11 +316,11 @@ for(const first of [false,true])for(const direction of [1,-1]){
     drinks.update([avatar]);
     // Measure both GPU instances in the moving glass's frame. The hand
     // alone moving with the mouse would otherwise also pass this test.
-    const inv=matrixAt('Tumbler',4).invert();
+    const inv=matrixAt('Tumbler',0).invert();
     const grip=b.LeftHand.localToWorld(new Vector3(-.071,-.092,.009)).applyMatrix4(inv);
     assert(grip.length()<1e-5);
     for(let i=0;i<2;i++){
-      const local=new Vector3().setFromMatrixPosition(matrixAt('IceCube'+i,4)).applyMatrix4(inv);
+      const local=new Vector3().setFromMatrixPosition(matrixAt('IceCube'+i,0)).applyMatrix4(inv);
       assert(Math.hypot(local.x,local.z)<.022&&local.y>-.005&&local.y<.03);
       if(!n)initial[i]=local;
       if(n>86)travel[i]=Math.max(travel[i],initial[i].distanceTo(local));
@@ -281,18 +337,17 @@ for(const first of [false,true])for(const direction of [1,-1]){
   assert.equal(glass.index,-1);
 }
 drinks.update([]);
-assert.equal(drinks.active.size,0);
+assert(!drinks.group.visible&&drinks.pieces.every(p=>p.mesh.count===0));
 console.log('PASS: seated feet and smoking, glass grip, both ice instances orbit and coast in both directions');
 
 const air=new Air(mechanism);
 air.update(.2,false,false);
-assert.equal(air.swarms.length,2);
-assert(air.swarms[0].count>=60);
-const before=air.swarms[0].instanceMatrix.array.slice();
+assert(air.night.count>0&&air.night.count<=27);
+const before=air.night.instanceMatrix.array.slice();
 air.update(2,false,false);
-assert.notDeepEqual(air.swarms[0].instanceMatrix.array,before);
+assert.notDeepEqual(air.night.instanceMatrix.array,before);
 air.update(3,true,false);
-assert(!air.swarms[0].visible&&air.dust[0].mesh.visible);
+assert(!air.night.visible&&air.dust[0].mesh.visible);
 console.log('PASS: exported Blender assets, hair seams, 8 gaits with and without smoking, cue IK, day/night motion');
 
 // Reproduce the old hitch: during the follow-through the cue's preview
@@ -312,7 +367,7 @@ const ballModels=Array.from({length:16},(_,id)=>{
 });
 const model=ballModels[0].ball;
 const view=Object.assign(Object.create(Club.prototype),{
-  camera:new PerspectiveCamera(55,1.6,.014,45),ballModels,
+  camera:new PerspectiveCamera(55,1.6,.014,45),ballModels,table:0,projected:[],
   canvas:{height:800},numberAssist:true,cameraMode:'owncue',
   width:1280,height:800,ring:hall.scene.getObjectByName('FocusRing')
 });
@@ -325,7 +380,7 @@ strike(cueBall,0,5.86,0,0);
 for(let f=0;f<18;f++){
   for(let n=0;n<14;n++)step([cueBall]);
   preview.stroke+=1/60;
-  view.balls([cueBall],preview,null,false,1/60);
+  view.balls({id:0,models:ballModels},[cueBall],preview,null,false,1/60);
   assert.equal(model.position.x,cueBall.x);
   assert.deepEqual(model.quaternion.toArray(),cueBall.orientation);
 }
@@ -339,7 +394,7 @@ console.log('PASS: movement at contact in all 18 follow-through frames, both wal
 
 const numbered=ball(.45,.3,15);
 const {print,shade,ball:ivory}=ballModels[15];
-const showNumber=()=>view.balls([numbered],null,null,false,1/60);
+const showNumber=()=>view.balls({id:0,models:ballModels,returns:view.returns},[numbered],null,null,false,1/60);
 const facing=()=>view.camera.position.clone().sub(ivory.position).normalize()
   .applyMatrix3(print.uniforms.printFrame.value).z;
 showNumber();
@@ -386,16 +441,28 @@ console.log('PASS: upright digits, locked rolling print, manual option and pocke
 
 // Count actual paint decisions, including monitors whose refresh rate is
 // not an integer multiple of the requested cap.
-const screen={hidden:false};
+const counter={};
+const screen={hidden:false,getElementById:id=>{assert.equal(id,'fps');return counter}};
 globalThis.document=screen;
 for(const hz of [60,75,120,144,165,240]){
-  for(const cap of [24,30,60]){
-    const graphics=Object.assign(Object.create(Graphics.prototype),{rate:0,quality:'normal'});
-    let paints=0;
-    for(let n=0;n<hz*10;n++)if(graphics.paint(n/hz,cap,true))paints++;
-    assert(Math.abs(paints-cap*10)<=1,'frame limiter '+hz+'/'+cap+' gave '+paints+' frames');
+  for(const cap of [30,60]){
+    const graphics=Object.assign(Object.create(Graphics.prototype),{rate:0,quality:'normal',shown:true,cap});
+    for(const [playing,dialog,expected] of [[false,false,24],[true,true,8],[true,false,cap]]){
+      for(const moving of [false,true]){
+        let paints=0;
+        graphics.rate=0;
+        for(let n=0;n<hz*10;n++)if(graphics.paint(n/hz,graphics.frameRate(playing,dialog),moving))paints++;
+        assert(Math.abs(paints-expected*10)<=1,'frame limiter '+hz+'/'+expected+' gave '+paints+' frames');
+        assert.equal(parseInt(counter.textContent,10),expected);
+      }
+    }
   }
 }
+const limited=Object.assign(Object.create(Graphics.prototype),{rate:0,cap:60,quality:'high',shown:true,dimensions:'1958 × 1072'});
+for(let n=0;n<=90;n++)limited.paint(n/30,limited.frameRate(true,false),true);
+assert.equal(counter.textContent,'30 FPS · лимит 60 · браузер 30 · 1958 × 1072');
+for(let n=1;n<=120;n++)limited.paint(3+n/60,limited.frameRate(true,false),false);
+assert.equal(counter.textContent,'60 FPS · лимит 60 · 1958 × 1072');
 const auto=Object.assign(Object.create(Graphics.prototype),{
   rate:0,quality:'auto',level:3,apply(){this.rate=this.good=0}
 });
@@ -406,7 +473,70 @@ assert.equal(auto.level,1);
 screen.hidden=true;
 assert.equal(auto.paint(100,60,true),false);
 delete globalThis.document;
-console.log('PASS: frame pacing from 60 to 240 Hz, adaptive resolution, hidden tab');
+console.log('PASS: idle and active 30/60 FPS, counter on 60–240 Hz screens, menus, hidden tab and adaptive resolution');
+
+{
+  const mouse=new LookMotion();
+  let time=0;
+  const sample=(dx,dy,locked=true,x=263,y=419,scale=1)=>mouse.sample({
+    clientX:x,clientY:y,movementX:dx,movementY:dy,timeStamp:++time
+  },locked,1280,800,scale);
+  assert.equal(sample(377,-19),null); // recenter on first lock
+  assert.deepEqual(sample(2,-3),[2,-3]);
+  for(const [x,y] of [[685,0],[-1920,1080],[0,-1080],[0,540],[0,-270],[0,270],[NaN,0]]){
+    assert.equal(sample(x,y),null);
+  }
+  assert.deepEqual(sample(7,3),[7,3]);
+  assert.equal(sample(75,0,true,263,419,3),null);
+  for(let i=0;i<80;i++)assert.deepEqual(sample(-14,4,true,263,419,3),[-14,4]);
+  assert.equal(sample(40,0,true,600,400),null);
+  assert.equal(sample(-39,-45,true,39,45),null);
+  assert.equal(sample(640,400,false,640,400),null);
+  assert.deepEqual(sample(999,-999,false,642,403),[2,3]);
+  mouse.reset();
+  assert.equal(sample(0,0,false,32,28),null);
+  assert.deepEqual(sample(0,0,false,30,31),[-2,3]);
+}
+console.log('PASS: mouse recentering, yaw and pitch spikes, fast swipes and unlocked cursor');
+
+{
+  // Exercise the asynchronous lock lifecycle without opening a browser.
+  const doc=globalThis.document=Object.assign(new EventTarget(),{
+    hidden:false,hasFocus:()=>true,pointerLockElement:null,
+    exitPointerLock(){this.pointerLockElement=null;this.dispatchEvent(new Event('pointerlockchange'))}
+  });
+  let requests=0,allowed=true;
+  const scene={async requestPointerLock(options){
+    requests++;
+    if(options?.unadjustedMovement)throw new DOMException('No raw input','NotSupportedError');
+    doc.pointerLockElement=this;
+    doc.dispatchEvent(new Event('pointerlockchange'));
+  }};
+  const capture=new MouseCapture(scene,()=>allowed,()=>{});
+  capture.request();
+  await Promise.resolve();
+  assert.equal(requests,2);
+  assert.equal(doc.pointerLockElement,scene);
+  capture.release();
+  assert.equal(doc.pointerLockElement,null);
+  assert(capture.waiting);
+  doc.hidden=true;
+  capture.request();
+  doc.hidden=false;
+  doc.dispatchEvent(new Event('visibilitychange'));
+  doc.dispatchEvent(new Event('focus'));
+  assert.equal(requests,2);
+  allowed=false;
+  capture.request();
+  assert.equal(requests,2);
+  allowed=true;
+  capture.request();
+  assert.equal(doc.pointerLockElement,scene);
+  assert.equal(requests,3);
+  assert(!capture.waiting);
+  delete globalThis.document;
+}
+console.log('PASS: simulated pointer lock, raw fallback, focus and explicit recovery');
 
 const tray=new BallReturn(mechanism);
 const drops=holes.map(([x,y],id)=>{
@@ -462,3 +592,4 @@ for(let round=0;round<12;round++){
   }
 }
 console.log('PASS: six real pocket events, rolling orientations, merges and 16 distinct stops, undo and reconnect');
+checkDarts(avatar,service);

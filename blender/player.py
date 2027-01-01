@@ -6,6 +6,8 @@ from geometry import bpy, Mesh, Vector, Euler, start, material, export, sin, cos
 from rigging import Rig
 import heads
 import wardrobe
+import darts
+from fitting import check_grips, check_heads
 
 
 scene = start()
@@ -18,6 +20,7 @@ for row in [
     ("Jacket","157361"), ("Trim","123f3e"), ("Cream","f4e3bf"),
     ("Trousers","243044"), ("Pockets","354053"),
     ("Hide","4a2620",.3), ("Filter","c87939"), ("Paper","fffaec"),
+    ("ChalkBlue","4998d9",.93), ("ChalkInk","244572",.7),
     ("Ember","ff6212",.45,0,3.8), ("Ash","7c736a"), ("Haze","c8d6e5",.98,0,.14,.27)
 ]:
     material(*row)
@@ -27,7 +30,7 @@ joints = [
     ('DrawControl',None,0,0,0), ('SmokeControl',None,0,0,0),
     ('GlassControl',None,0,0,0), ('SipControl',None,0,0,0),
     ('IceA',None,0,0,0), ('IceB',None,0,0,0),
-    ('TakeGrip',None,0,0,0), ('TakeBridge',None,0,0,0)
+    ('TakeGrip',None,0,0,0), ('TakeBridge',None,0,0,0), ('ChalkControl',None,0,0,0)
 ]
 for side, s in (('Right',-1),('Left',1)):
     joints.extend([
@@ -36,11 +39,15 @@ for side, s in (('Right',-1),('Left',1)):
         (side+'Hip','Hips',s*.099,0,.933), (side+'Knee', side+'Hip',s*.099,0,.505),
         (side+'Foot',side+'Knee',s*.099,0,.099)
     ])
+joints.extend(darts.joints())
 for i in range(7):
     joints.append((f'Vapour{i}',None,0,-.173,1.584))
 rig = Rig("Player",joints)
 heads.build(rig)
+check_heads(rig)
 wardrobe.build(rig)
+check_grips(rig)
+darts.hands(rig)
 for i in range(7):
     m = Mesh()
     m.orb((0,0,0),(.059,.068,.054),"Haze",12,8,True)
@@ -147,7 +154,9 @@ def arm_pose(side, wrist, orientation, pole):
     elbow = start+ray*u+up*max(0,.317**2-u*u)**.5
     down = Vector((0,-1,0))
     a = down.rotation_difference(elbow-start)
-    b = down.rotation_difference(wrist-elbow)
+    # Carry the palm's roll through the forearm, as in the live IK.
+    # Only the bend should be left for the flexible wrist to absorb.
+    b = (orientation @ down).rotation_difference(wrist-elbow) @ orientation
     return {side+'Arm':a, side+'Fore':a.inverted() @ b, side+'Hand':b.inverted() @ orientation}
 
 
@@ -187,10 +196,15 @@ def sit(stool):
     blink(134)
 
 
+# Keep the elbow outside the torso as the grip turns towards the face.
+# This pole also drives the live, camera-relative solve in avatar.js.
+glass_pole = (.596,1.202,-.1)
+
+
 def glass_pose(point, glass):
     hand = glass @ Euler((-pi/2,0,0)).to_quaternion()
     centre = Vector((-.071,-.092,.009))
-    return arm_pose("Left",Vector(point)-hand @ centre,hand,(.476,1.125,.083))
+    return arm_pose("Left",Vector(point)-hand @ centre,hand,glass_pole)
 
 
 hold = (.116,1.405,.388)
@@ -206,7 +220,7 @@ def swirl():
         x,y = cos(a),sin(a)
         point = (hold[0]-.059*x,hold[1]-.012*y,hold[2]-.059*y)
         close = (close_hold[0]-.049*x,close_hold[1]-.031*y,close_hold[2]-.031*y)
-        glass = Euler((.082*y,(-46-6*x)*pi/180,-.088*x)).to_quaternion()
+        glass = Euler((.082*y,(-66-6*x)*pi/180,-.088*x)).to_quaternion()
         pose(f,{'Spine':(0,0,0),'Head':(16+.96*y,6-3*x,0),
                 **glass_pose(point,glass)})
         rig.key(f,{'GlassControl':glass},{'GlassControl':point,'SipControl':close},
@@ -234,17 +248,17 @@ def drink():
         (16,before,0,-5,21,0,1),
         (23,rest,0,0,19,1,1),
         (27,rest,0,0,18,1,1),
-        (35,(.172,1.383,.472),1,-13,15,1,1),
-        (44,hold,0,-46,16,1,1),
-        (51,(.038,1.507,.26),9,-47,5,1,1),
-        (57,None,17,-52,1,1,1),
-        (65,None,35,-52,-5,1,1),
-        (72,None,49,-52,-9,1,.92),
-        (79,None,50,-52,-10,1,.73),
-        (85,None,28,-52,-5,1,.69),
-        (91,(.061,1.508,.293),8,-44,-1,1,.69),
-        (96,hold,0,-46,16,1,.69),
-        (101,(.155,1.373,.443),1,-16,16,1,.69),
+        (35,(.172,1.383,.472),1,-21,15,1,1),
+        (44,hold,0,-66,16,1,1),
+        (51,(.038,1.507,.26),9,-67,5,1,1),
+        (57,None,17,-72,1,1,1),
+        (65,None,35,-72,-5,1,1),
+        (72,None,49,-72,-9,1,.92),
+        (79,None,50,-72,-10,1,.73),
+        (85,None,28,-72,-5,1,.69),
+        (91,(.061,1.508,.293),8,-64,-1,1,.69),
+        (96,hold,0,-66,16,1,.69),
+        (101,(.155,1.373,.443),1,-27,16,1,.69),
         (107,rest,0,0,17,1,.69),
         (111,rest,0,0,17,1,.69),
         (117,before,0,-5,9,0,.69)
@@ -371,6 +385,57 @@ def shoot():
                 'Spine':(65+angle*.22,-10,-11)}, (0,-.091,0),draw)
 
 
+def gestures():
+    # Turn the palm across the shaft. Its local -X is the blue working
+    # face, while -Y runs from the watch towards the fingertips.
+    rig.action("Chalk")
+    palm = Euler((pi,0,pi/2)).to_quaternion()
+    for f in range(79):
+        u=max(0,min(1,(f-10)/10,(69-f)/10))
+        u=u*u*(3-2*u)
+        phase=(f-25)*tau/13
+        stroke=sin(phase)*u
+        tip=Vector((.037+.006*stroke,1.405+.048*u,.432+.018*u))
+        # Leave clearance under the butt at the lowest point of a step.
+        # Sliding the cue up to clear the floor would pierce the chalk.
+        axis=Vector((-.5,-.78,-.31+.02*cos(phase)*u)).normalized()
+        shaft=Vector((0,0,-1)).rotation_difference(axis)
+        grip=.444+.036*(1-u)
+        wrist=tip+grip*axis-shaft@Vector((0,-.077,.002))
+        right=arm_pose('Right',wrist,shaft,(-.573,1.102,-.029))
+        # Sweep in the plane of the chalk, lifting it on each return.
+        face=Vector((0,-1,0)).rotation_difference(axis) @ Euler((0,.51+.16*stroke,0)).to_quaternion()
+        gap=.069*(1-u)+.007*min(0,cos(phase))**2*u
+        cube=tip-axis*(wardrobe.chalk_depth+gap)
+        cube+=face @ Vector((.008*stroke,0,.003*cos(phase)*u))
+        cube.x+=.094*(1-u)
+        orientation=face @ palm
+        holding=cube-orientation @ wardrobe.chalk_centre
+        left=arm_pose('Left',holding,orientation,(.57,1.208,-.061))
+        pose(f,{'Spine':(0,0,0),'Head':(18+u*5,-3,3+u*2),**left,**right})
+        rig.key(f,locations={'ChalkControl':(0,0,grip)})
+    blink(36)
+    rig.action("Splash")
+    for f,lean,lift,roll in [(0,9,0,0),(14,26,.1,0),(22,26,.28,5),(33,16,1,1),
+                                (41,19,.89,-5),(49,16,1,5),(58,17,.91,-4),(69,21,.36,0),(78,9,0,0)]:
+        moves={'Spine':(lean,0,0),'Head':(7-lean*.61,0,roll)}
+        for side,s in (('Left',1),('Right',-1)):
+            # First cup the water, then draw both palms up along the
+            # cheekbones. Solve in the torso frame before applying its lean.
+            point=Vector((s*(.113-.044*lift),1.136+.408*lift,.376-.194*lift))
+            goal=Euler(((-76-86*lift)*pi/180,.16*s,-.073*s)).to_quaternion()
+            moves.update(arm_pose(side,point,goal,(.475*s,1.103,.17)))
+        pose(f,moves)
+    blink(39)
+    darts.throw(rig,pose,arm_pose)
+    rig.action("Pause")
+    for f in range(0,121,15):
+        a=f*tau/120
+        pose(f,{'Spine':(4+1.5*sin(a),0,1.7*cos(a)),'Head':(19+3*cos(a),5*sin(a),0),
+                'LeftArm':(-6,0,9),'LeftFore':(-34,3,-12),'RightArm':(-6,0,-9),'RightFore':(-34,-3,12)})
+    blink(67)
+
+
 idle()
 walk()
 sit(False)
@@ -379,6 +444,7 @@ swirl()
 drink()
 smoke()
 shoot()
+gestures()
 rig.use("Idle")
 scene.camera = bpy.data.objects.new("Tailor camera",bpy.data.cameras.new("Tailor lens"))
 bpy.context.collection.objects.link(scene.camera)

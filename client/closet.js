@@ -10,7 +10,7 @@ export function store(key,value){
 }
 
 const groups={
-  face:{face:'Лицо',tone:'Кожа',hair:'Причёска',dye:'Волосы',beard:'Борода',glasses:'Очки',earring:'Серьги'},
+  face:{face:'Лицо',tone:'Кожа',hair:'Причёска',dye:'Волосы',beard:'Борода',moustache:'Усы',glasses:'Очки',earring:'Серьги'},
   clothes:{top:'Верх',color:'Цвет верха',pants:'Брюки',wash:'Цвет брюк',shoes:'Обувь'},
   cue:{skin:'Отделка',shaft:'Древко',butt:'Турняк',wrap:'Обмотка',metal:'Вставки'}
 };
@@ -18,10 +18,10 @@ const cueFields=['shaft','butt','wrap','metal'];
 const labels=(key)=>key==='skin'?woods.map(w=>w[0]):options[key];
 const original=()=>Object.fromEntries(cueFields.map(key=>[key,0]));
 const swatchNames={
-  dye:['Шоколад','Каштан','Рыжий','Блонд','Седой','Вишня'],
+  dye:['Шоколад','Каштан','Рыжий','Блонд','Седой','Вишня','Слива','Пепельный'],
   tone:['Медовый','Светлый','Карамель','Ореховый','Тёмный'],
-  color:['Изумруд','Вишня','Сапфир','Графит','Корица','Шафран','Сирень'],
-  wash:['Синие','Джинсовые','Хаки','Чёрные','Песочные']
+  color:['Изумруд','Вишня','Сапфир','Графит','Корица','Шафран','Сирень','Слоновая кость','Глубокий синий','Марсала'],
+  wash:['Синие','Джинсовые','Хаки','Чёрные','Песочные','Терракота']
 };
 
 export class Closet {

@@ -1,5 +1,5 @@
 """Six pocket chutes, the collecting tray, and airborne particles. Blender actions
-store arc-length-sampled ball positions and rolling orientations, plus insect and dust loops.
+store arc-length-sampled ball positions and rolling orientations, plus sparse dust loops.
 """
 import os
 import sys
@@ -14,7 +14,7 @@ scene = start()
 for row in [
     ("Track","af763b",.26,.42), ("TrackRim","f6c575",.3,.54),
     ("Basket","39211e"), ("FeltLiner","163e39"), ("Net","bc8756"),
-    ("Moth","ffdc86",.36,0,1.45), ("Wing","fff0ce",.4,0,1.17,.82),
+    ("SampleBall","fff0ce",.4,0,1.17,.82),
     ("Dust","fff2c0",.4,0,1.16,.65)
 ]:
     material(*row)
@@ -101,19 +101,17 @@ m.finish("BallReturn")
 # Animation uses one marker per hole. Six identical marked balls are visible when
 # scrubbing the Travel action in Blender. In-game the real numbered balls are used.
 joints = [(f'Route{i}',None,0,0,0) for i in range(6)]
-joints += [(f'Midge{i}',None,0,0,0) for i in range(12)]
+joints += [(f'Mote{i}',None,0,0,0) for i in range(3)]
 joints += [(f'Drift{i}',None,0,0,0) for i in range(4)]
 rig = Rig("Mechanism",joints)
 for i in range(6):
     m = Mesh()
-    m.orb((0,0,0),(.034,)*3,"Wing",12,8,True)
+    m.orb((0,0,0),(.034,)*3,"SampleBall",12,8,True)
     rig.part(m,f'Traveller{i}',f'Route{i}')
-for i in range(12):
+for i in range(3):
     m = Mesh()
-    m.orb((0,0,0),(.004,.006,.003),"Moth",6,4)
-    for s in (-1,1):
-        m.panel([(0,-.003,0),(.009*s,-.005,.005),(.008*s,.004,.004),(0,.003,0)],"Wing",True)
-    rig.part(m,f'Moth{i}',f'Midge{i}',visible=False)
+    m.orb((0,0,0),(.0023,)*3,"Dust",6,4)
+    rig.part(m,f'FineDust{i}',f'Mote{i}',visible=False)
 for i in range(4):
     m = Mesh()
     for j in range(117):
@@ -190,17 +188,15 @@ for i, (x, s) in enumerate([(0,1),(-1.763,1),(-1.763,-1),(0,-1),(1.763,1),(1.763
     trajectory(i,x,s)
 
 rig.action("Air")
-for i in range(12):
-    name = f"Midge{i}"
-    r = rng.uniform(.146,.493)
-    phase = rng.random()*tau
-    for f in range(0,241,3):
-        t = f*tau/240
-        a = (2+i%4)*t+phase
-        d = r+.059*cos(7*t+phase)+.029*sin(19*t)
-        p = (cos(a)*d, -.137+.088*sin((4+i%3)*t+phase)+.04*cos(9*t+phase),sin(a)*d*.89)
-        rig.key(f,{name:(14*sin(a),-a*180/pi,42*cos(21*t+phase))},{name:p},
-                {name:(1,.53+.44*sin(31*t+phase),1)})
+for i in range(3):
+    name=f"Mote{i}"
+    for f in range(0,241,5):
+        t=f*tau/240
+        a=t+2*pi*i/3
+        # A soft convection current, only visible inside the light cone.
+        p=(.24*sin(a)+.045*sin(t*2+i),-.42+.315*cos(a),.18*cos(a+.8))
+        size=max(.002,.77+.28*sin(t*2+2*i)-.64*(1-cos(a)))
+        rig.key(f,locations={name:p},scales={name:(size,)*3})
 for i in range(4):
     name=f'Drift{i}'
     for f in range(0,241,10):

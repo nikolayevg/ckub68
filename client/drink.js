@@ -10,15 +10,17 @@ export class DrinkMotion {
 
   clear(){
     this.index=-1;
+    this.kind=0;
     this.time=-1;
     this.phase='';
     this.queued='';
     this.tx=this.ty=this.x=this.y=this.speed=this.angle=this.sips=0;
   }
 
-  take(index){
+  take(index,kind=0){
     this.clear();
     this.index=index;
+    this.kind=kind;
     this.time=0;
     this.phase='raise';
   }
@@ -76,6 +78,6 @@ export class DrinkMotion {
 
   pose(){
     const {index:bar,time:drink,phase,x,y,speed,angle,sips}=this;
-    return {bar,drink,swirl:{phase,x,y,speed,angle,sips}};
+    return {bar,drink,kind:this.kind,swirl:{phase,x,y,speed,angle,sips}};
   }
 }

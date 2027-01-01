@@ -4,9 +4,10 @@
   "type": "module",
   "scripts": {
     "start": "node server.cjs",
-    "test": "node test.cjs && node tests/models.mjs",
+    "test": "node test.cjs && node tests/room.cjs && node tests/visitors.mjs && node tests/models.mjs",
     "test:all": "npm test && npm run test:browser",
-    "test:browser": "node tests/browser.cjs",
+    "test:browser": "node tests/browser.cjs && node tests/venue.cjs",
+    "test:portable": "npm run portable && node tests/portable.cjs",
     "models": "node tools/models.cjs",
     "build": "node tools/build.cjs",
     "portable": "node tools/build.cjs --portable"

@@ -5,8 +5,8 @@ import random
 from math import sqrt
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from geometry import bpy, Mesh, circle, empty, material, start, export, pi, tau, sin, cos, lounge_layout
-import billiards
+from geometry import bpy, Mesh, circle, rc, empty, material, start, export, pi, tau, sin, cos, lounge_layout
+import billiards, surfaces, amenities
 
 
 scene = start()
@@ -20,6 +20,9 @@ for row in [
     ("LampGlass", "fff4c2", .23, .03, 2.8), ("Opal", "ffba57", .32, .02, 2),
     ("RimLight", "ffd08b", .3, .04, 1.5), ("Shade", "08705a", .26, .23),
     ("Velvet", "6c2430"), ("Tuft", "8a3333", .48), ("Cord", "b45b49", .54),
+    ("Upholstery","611e2b",.48), ("Tile","d1c6b3",.39), ("Faience","efece2",.21),
+    ("Enamel","184947",.27), ("Mirror","78969d",.17,.48), ("Water","4bb4c2",.19,.18),
+    ("Neon","f4ae59",.26,0,1.35), ("JadeLight","65f4c9",.36,0,1.55),
     ("Pine", "165e45"), ("Frond", "418453"), ("Olive", "96a04e"),
     ("Rug", "543035"), ("RugBorder", "8c4436"), ("Thread", "ce9655"),
     ("Print", "efd7a7"), ("PrintRed", "d65739"), ("PrintBlue", "316a73"),
@@ -35,6 +38,8 @@ for row in [
 for i, color in enumerate(("643a2c", "754332", "533027", "834c37", "5a352a", "87513a", "6f3c2b")):
     material("Oak"+str(i), color, .51)
 
+billiards.finishes()
+surfaces.install()
 billiards.build()
 
 
@@ -53,13 +58,23 @@ def floor():
         for j in range(-8, 8):
             if -4 <= i < 4 and -3 <= j < 3:
                 continue
-            with m.at(((i+.5)*.75, (j+.5)*.75, 0), (0, 0, pi/2*((i+j)%2))):
-                for k in range(5):
-                    y = (k-2)*.15
-                    m.panel([(-.374, y-.074, 0), (.374, y-.074, 0), (.374, y+.074, 0), (-.374, y+.074, 0)],
-                            "Oak"+str(rng.randrange(7)))
+            for k in range(5):
+                offset=(k-2)*.15
+                cx,cy=(i+.5)*.75,(j+.5)*.75
+                vertical=(i+j)%2
+                cx+=offset if vertical else 0
+                cy+=0 if vertical else offset
+                a,b=(.074,.374) if vertical else (.374,.074)
+                l,r,bot,top=cx-a,cx+a,cy-b,cy+b
+                # Cut parquet to the edge of the carpet, including the
+                # short, rotated staves in the four corner squares.
+                for x1,x2,y1,y2 in [(l,min(r,-3.53),bot,top),(max(l,3.53),r,bot,top),
+                    (max(l,-3.53),min(r,3.53),bot,min(top,-2.64)),
+                    (max(l,-3.53),min(r,3.53),max(bot,2.64),top)]:
+                    if x2>x1 and y2>y1:
+                        m.panel([(x1,y1,0),(x2,y1,0),(x2,y2,0),(x1,y2,0)],"Oak"+str(rng.randrange(7)))
     m.box((0, 0, -.024), (15.2, 12.2, .044), "Wenge")
-    m.box((0, 0, .004), (7.12, 5.34, .012), "Rug", .002, .05)
+    m.box((0, 0, .003), (7.12, 5.34, .010), "Rug", .002, .05)
     for k in range(4):
         with m.at(rot=(0, 0, k*pi/2)):
             w, y = (3.53, 2.64) if k%2==0 else (2.64, 3.53)
@@ -67,17 +82,17 @@ def floor():
                                             (.153, .155, "RugBorder"), (.257, .01, "Thread"),
                                             (.305, .025, "RugBorder"), (.384, .006, "Thread")]:
                 x = w-margin
-                m.panel([(-x, y-margin-thickness, .011), (x, y-margin-thickness, .011),
-                         (x, y-margin, .011), (-x, y-margin, .011)], mat)
-            n = int((w-.12)/.12)
+                m.panel([(-x+thickness, y-margin-thickness, .0093), (x-thickness, y-margin-thickness, .0093),
+                         (x, y-margin, .0093), (-x, y-margin, .0093)], mat)
+            n = int((w-.21)/.186)
             for i in range(-n+1, n):
-                x = (w-.146)*i/n
+                x = (w-.21)*i/n
                 rad = .071 if i%2 else .044
-                m.panel([(x+a, y-.152+b, .0115) for a,b in
+                m.panel([(x+a, y-.152+b, .0106) for a,b in
                          [(.082, 0), (0, rad), (-.082, 0), (0, -rad)]], "Thread")
-                m.panel([(x+a, y-.152+b, .0119) for a,b in
+                m.panel([(x+a, y-.152+b, .012) for a,b in
                          [(.054, 0), (0, rad*.75), (-.054, 0), (0, -rad*.75)]], "Rug")
-            for s in (-1, 1):
+            for s in (1,):
                 for i in range(3):
                     a, b = w-.5-.126*i, y-.5-.126*i
                     m.path([(s*(a-.6), b, .012), (s*(a-.19), b, .012),
@@ -173,23 +188,37 @@ def wall(root, angle, width, end, back):
                     m.panel([b, a, (a[0],0,4.62), (b[0],0,4.62)], "Panels")
                 last = x+1.159
             m.box(((last+width/2)/2,.071,2.31), (width/2-last,.142,4.62), "Panels")
+        elif back:
+            for s in (-1,1):
+                m.box((s*(width/4+.53), .071, 2.31), (width/2-1.06, .142, 4.62), "Panels")
+            m.box((0,.071,3.81),(2.12,.142,1.62),"Panels")
         else:
             m.box((0, .071, 2.31), (width, .142, 4.62), "Panels")
-        m.box((0, -.035, .472), (width, .083, .949), "Wenge")
+        def band(z,h,y,depth,mat):
+            if back and z<3:
+                for s in (-1,1):
+                    m.box((s*(width/4+.53),y,z),(width/2-1.06,depth,h),mat)
+            else:
+                m.box((0,y,z),(width,depth,h),mat)
+        band(.472,.949,-.035,.083,"Wenge")
         for z, h, depth, mat in [(.069, .138, .223, "Walnut"), (.152, .02, .226, "Brass"),
                                   (.93, .12, .214, "Edge"), (1.01, .029, .23, "Brass"),
                                   (4.11, .069, .133, "Bronze"), (4.24, .186, .306, "Walnut"),
                                   (4.354, .047, .29, "RimLight"), (4.555, .27, .16, "Wenge")]:
-            m.box((0, -depth/2, z), (width, depth, h), mat)
+            band(z,h,-depth/2,depth,mat)
         n = 14 if end else 18
         for k in range(n):
             x = ((k+.5)/n-.5)*width
+            if back and abs(x)<1.46:
+                continue
             m.box((x, -.086, .518), (width/n-.064, .034, .668), "Edge")
             m.box((x, -.112, .518), (width/n-.101, .025, .613), "Walnut")
             if not end:
                 m.box((x, -.014, 2.52), (.015, .02, 3.117), "Flute")
         positions = (-4.995, -1.693, 1.693, 4.995) if end else (-6.77, -3.535, 3.535, 6.77)
         for x in positions:
+            if back and x>3 and x<4:
+                continue
             with m.at((x, 0, 0)):
                 m.box((0, -.089, 2.4), (.388, .188, 3.92), "Flute")
                 for dx in (-.159, -.121, .121, .159):
@@ -207,16 +236,15 @@ def wall(root, angle, width, end, back):
                 with m.at((x, 0, 0)):
                     poster(m, k+int(back))
             if back:
-                # A pair of paneled doors and wall cue stands.
+                # An open vestibule. The wall is rotated by pi, so the
+                # dartboard on world +X replaces the left-hand rack here.
                 for side in (-1, 1):
-                    m.box((side*.532, -.103, 1.49), (1.02, .191, 2.98), "Walnut", .015)
-                    for z, h in [(.602, .929), (1.992, 1.541)]:
-                        m.box((side*.534, -.202, z), (.805, .045, h), "Bronze")
-                        m.box((side*.534, -.238, z), (.733, .052, h-.08), "Flute")
-                    m.pipe((side*.147, -.327, .929), (side*.147, -.327, 1.54), .031, "Brass")
-                    m.box((side*.147, -.272, 1.232), (.083, .094, .726), "Bronze")
                     m.box((side*1.15, -.129, 1.496), (.188, .271, 3.02), "Wenge", .018)
-                    with m.at((side*2.35, 0, 0)):
+                    m.box((side*1.045, -.043, 1.5), (.044, .415, 3.02), "Brass", .009)
+                    if side<0:
+                        continue
+                    # The jukebox shares this corner with a narrow cue rack.
+                    with m.at((1.85, 0, 0), scale=(.57,1,1)):
                         m.box((0, -.109, 1.81), (1.63, .212, 2.06), "Wenge", .035)
                         m.box((0, -.217, 1.81), (1.54, .032, 1.98), "Bronze")
                         m.box((0, -.237, 1.81), (1.475, .032, 1.914), "Flute")
@@ -228,7 +256,7 @@ def wall(root, angle, width, end, back):
                             m.box((0, -.324, z), (1.61, .202, .083), "Edge", .01)
                             m.box((0, -.432, z), (1.59, .018, .021), "Brass")
                 m.box((0, -.13, 3.116), (2.532, .293, .232), "Edge", .022)
-                m.text("CLUB  68", (0, -.316, 3.456), .344, "RimLight")
+                m.text("W  C", (0, -.316, 3.456), .344, "RimLight")
     m.finish("Gallery")
 
 
@@ -323,7 +351,6 @@ def bar():
         m.pipe((-3.076, -2.082, .205), (3.076, -2.082, .205), .029, "Brass")
         for x in (-3, -1.5, 0, 1.5, 3):
             m.pipe((x, -2.082, .205), (x, -1.954, .205), .023, "Brass")
-            m.lathe(x, -1.65, [(1.21, .038), (1.351, .051)], "Porcelain", 12)
     xs = sorted(s*x for x in lounge_layout["stoolX"] for s in (-1,1))
     for x in xs+[(a+b)/2 for a,b in zip(xs,xs[1:])]:
         x -= lounge_layout["coasterLeft"]
@@ -337,19 +364,22 @@ def bar():
 def lounge(m):
     m.box((0, -.633, .183), (2.701, .976, .274), "Wenge", .026, .112)
     m.box((0, -.633, .331), (2.731, .989, .038), "Brass", .013, .112)
-    m.box((0, -.331, .855), (2.769, .38, 1.181), "Velvet", .068, .137)
+    m.box((0, -.331, .855), (2.769, .38, 1.181), "Upholstery", .088, .157)
     for s in (-1, 1):
-        m.box((1.317*s, -.644, .584), (.22, 1.011, .522), "Tuft", .067, .106)
-        m.box((1.32*s, -.639, .852), (.19, .994, .038), "Edge", .017, .094)
+        m.box((1.317*s, -.644, .584), (.22, 1.011, .522), "Tuft", .092, .106)
+        m.box((1.32*s, -.639, .839), (.226, 1.004, .105), "Upholstery", .047, .109)
+        m.path(rc(1.32*s,-.639,.839,.113,.504,.109,8),.005,"Cord",6,True)
     for n in range(9):
         x = (n-4)*.269
-        m.box((x, -.517, .969), (.26, .178, .864), "Tuft", .058, .077)
+        with m.at((x,-.517,.969),(-.067,0,0)):
+            m.box((0,0,0), (.268, .207, .883), "Tuft", .085, .102)
         if not n%2:
-            m.orb((x, -.619, 1.034), (.021, .016, .021), "Brass", 8, 4)
+            m.orb((x, -.621, 1.034), (.021, .016, .021), "Brass", 16, 8)
     for k in (-1, 0, 1):
         x = k*lounge_layout["cushionSpacing"]
-        m.box((x, lounge_layout["cushionDepth"]-5.8, .45), (.784, .621, .227), "Tuft", .052, .073)
-        m.box((x, -1.118, .461), (.669, .017, .013), "Cord")
+        y=lounge_layout["cushionDepth"]-5.8
+        m.box((x,y,.45), (.786, .621, .227), "Tuft", .082, .112)
+        m.path(rc(x,y,.467,.394,.311,.112,8),.0055,"Cord",6,True)
     m.lathe(0, -1.784, [(0, .262), (.039, .241), (.108, .081), (.573, .058),
                        (.635, .175), (.65, .427)], "Brass", 20)
     m.lathe(0, -1.784, [(.65, .453), (.683, .453), (.708, .422)], "Walnut", 28)
@@ -392,8 +422,12 @@ for s in (-1, 1):
         with seating.at((s*lounge_layout["sofaX"], t*5.8, 0), (0, 0, 0 if t>0 else pi)):
             lounge(seating)
         plant(seating, s*6.844, t*5.05)
-    plant(seating, s*3.407, -5.2)
+    if s>0:
+        plant(seating, s*3.407, -5.2)
 seating.finish("BoothsAndPlants")
+amenities.washroom()
+amenities.dartboard()
+amenities.jukebox()
 
 # The two other tables reuse the same Blender mesh.
 for sign in (-1, 1):

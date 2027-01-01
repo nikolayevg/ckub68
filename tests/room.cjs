@@ -1,0 +1,151 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {command,rooms,clean}=require('../game.cjs');
+const {startPlace,clear,holdTime}=require('../movement.cjs');
+const {atTable,onCloth,nearTable,dartScore,emptyClub,useClub,tidy,serving,recordChange}=require('../club.cjs');
+const {board,dartPlan,dartFlight,dartPose,pickupTime,releaseTime,resetTime,routineTime}=require('../darts.cjs');
+const token=i=>String(i+1).padStart(48,'0');
+const first=command({op:'create',token:token(0)});
+const {room}=first;
+const call=(i,op,body={})=>command({token:token(i),room,op,...body});
+assert.deepEqual(first.tables.map(t=>t.players),[[],[],[]]);
+assert.equal(first.me,-1);
+for(let i=1;i<30;i++){
+ const packet=call(i,'join');
+ assert.equal(packet.me,-1);
+ assert.equal(packet.actors.length,i);
+ assert(!JSON.stringify(packet).includes(token(0)));
+}
+const places=[-2.95,2.95,-3.56,-6.656,3.56,6.656].map((x,i)=>({
+ ...startPlace(),x,y:0,a:(i===0||i===3||i===4)?0:Math.PI
+}));
+const rev=[];
+for(const [i,p] of places.entries()){
+ const table=i>>1;
+ assert(clear(p.x,p.y));
+ assert.equal(nearTable(p),table);
+ const local=onCloth(table,p),world=atTable(table,local);
+ assert(Math.hypot(p.x-world.x,p.y-world.y)<1e-8);
+ assert(Math.abs(p.a-world.a)<1e-8);
+ const state=call(i,'register',{table,actor:p});
+ assert.equal(state.table,table);
+ assert.equal(state.me,i%2);
+ assert.equal(state.tables[table].peer,!!(i%2));
+ assert.throws(()=>call(i,'register',{table,actor:p}));
+ rev[table]=state.tables[table].rev;
+}
+assert.throws(()=>call(6,'register',{table:0,actor:places[0]}));
+assert.throws(()=>call(7,'register',{table:1,actor:places[0]}));
+const hit={id:0,x:-.94,y:0,power:4,side:0,lift:0,angle:0};
+assert.throws(()=>call(6,'shoot',{table:0,rev:rev[0],...hit}));
+assert.throws(()=>call(0,'shoot',{table:1,rev:rev[1],...hit}));
+for(let table=0;table<3;table++){
+ const result=call(table*2,'shoot',{table,rev:rev[table],...hit,power:3+table});
+ assert(result.tables[table].last.contact);
+}
+const visit=call(29,'poll',{versions:rev});
+assert.deepEqual(visit.tables.map(t=>t.last.power),[3,4,5]);
+assert(visit.tables.every(t=>t.wait>0&&t.opening.length===16&&t.shots===1));
+const same=call(18,'poll',{versions:visit.tables.map(t=>t.rev)});
+assert(same.tables.every(t=>!t.q&&!t.opening&&!t.last));
+const after=call(3,'withdraw');
+assert.deepEqual(after.tables.map(t=>t.shots),[1,0,1]);
+assert.equal(after.tables[1].players.length,1);
+assert.equal(call(23,'register',{table:1,actor:places[3]}).me,1);
+const r=rooms.get(room);
+r.users.get(token(2)).seen-=61000;
+clean();
+assert.equal(call(23,'poll').me,0);
+assert(!r.users.has(token(2)));
+console.log('PASS: 30 guests, table proximity, 3 concurrent shots, no cross-table commands, disconnect, replacement');
+
+const bar={...startPlace(),x:0,y:-3.31};
+const order=call(8,'order',{actor:bar,kind:3}).club.orders[0];
+assert.throws(()=>call(9,'collect',{actor:bar}));
+assert.throws(()=>call(8,'collect',{actor:bar}));
+order.start-=serving;
+assert.equal(call(8,'collect',{actor:bar}).collected.kind,3);
+const walking={...startPlace(),drink:holdTime,walking:true,speed:2,swirl:{phase:'hold'}};
+call(8,'poll',{actor:walking});
+call(9,'poll',{actor:walking});
+const seen=call(10,'poll').actors;
+assert(seen.some(a=>a.drink===holdTime&&a.kind===3&&a.walking));
+assert.equal(seen.filter(a=>a.drink>=0).length,1);
+const state=emptyClub();
+useClub(state,0,1,{drink:-1},{op:'order',kind:0},1);
+useClub(state,100,2,{drink:-1},{op:'order',kind:1},3);
+assert.equal(state.orders[1].start,serving);
+tidy(state,62000);
+assert(!state.orders.length);
+const box={x:-3.3,y:4};
+useClub(state,100,1,box,{op:'record',track:2});
+assert.throws(()=>useClub(state,1200,2,box,{op:'record',track:1}));
+useClub(state,101+recordChange,2,box,{op:'record',track:1});
+assert.equal(state.record.previous,2);
+assert.throws(()=>call(10,'record',{track:1,actor:places[0]}));
+assert.equal(dartScore(0,0),50);
+assert.equal(dartScore(0,-.6),60);
+assert.equal(dartScore(0,.99),6);
+assert.equal(dartScore(1.1,0),0);
+console.log('PASS: guest actions, bar queue and carry authorization, vinyl switch');
+
+function bullseye(x,y){
+ const distance=Math.hypot(board.x-x,board.z-y);
+ assert(clear(x,y));
+ return {...startPlace(),x,y,a:Math.atan2(board.z-y,board.x-x),pitch:Math.atan2(1.68-board.y,distance)};
+}
+const rack=bullseye(2.28,4.35),far=bullseye(-3.58,-3.04),side=bullseye(5,2.52);
+assert.throws(()=>call(10,'dart',{actor:rack}));
+assert.throws(()=>call(10,'takeDarts',{actor:far}));
+assert.equal(dartPlan(bullseye(2.28,5.15)),null,'no hand through cabinet');
+const clock=Date.now;
+let now=clock();
+try{
+ Date.now=()=>now;
+ const owner=call(10,'takeDarts',{actor:rack}).id;
+ assert.equal(dartPose(r.club.dartSets[0],now+pickupTime*.5).pickup,.5);
+ assert.throws(()=>call(10,'takeDarts',{actor:rack}));
+ assert.throws(()=>call(10,'dart',{actor:rack}),'pickup animation is still running');
+ call(11,'takeDarts',{actor:rack});
+ now+=pickupTime;
+ call(10,'poll',{actor:{...far,walking:true,speed:1.75}});
+ const walker=call(11,'poll').actors.find(a=>a.id===owner);
+ assert(walker.walking&&walker.act?.kind==='darts'&&walker.act.remaining===3);
+ assert.throws(()=>call(10,'order',{actor:bar,kind:1}));
+ const game=call(10,'dart',{actor:far}).club;
+ const first=game.darts[0],set=game.dartSets.find(s=>s.id===owner);
+ assert.equal(set.remaining,2);
+ assert.equal(dartPose(set,now).remaining,3);
+ assert.equal(dartPose(set,now+routineTime).remaining,2);
+ assert.equal(first.start,now+releaseTime);
+ assert.equal(first.score,50);
+ assert(Math.hypot(first.from.x-far.x,first.from.z-far.y)<.8);
+ const middle=dartFlight(first,first.start+first.duration*.5);
+ assert(middle.y>(first.from.y+first.to.y)*.5);
+ const end=dartFlight(first,first.start+first.duration);
+ assert(Math.hypot(end.x-board.x,end.y-board.y,end.z-board.z)<1e-8);
+ assert(end.vy<0);
+ assert.throws(()=>call(10,'dart',{actor:side}));
+ call(11,'dart',{actor:rack});
+ now+=routineTime;
+ call(10,'dart',{actor:side});
+ now+=routineTime;
+ call(10,'dart',{actor:{...far,a:Math.PI},x:0,y:0,score:50});
+ assert.equal(set.remaining,0);
+ assert.equal(set.score,100,'faked score and target cannot turn a miss into a hit');
+ assert.throws(()=>call(10,'dart',{actor:far}));
+ assert(game.darts.every(d=>d.id===owner?d.returnAt===set.returnAt:!d.returnAt));
+ now=set.returnAt+resetTime;
+ const final=call(11,'poll').club;
+ assert.equal(final.darts.length,1);
+ assert.equal(final.dartSets.length,1);
+ assert.equal(final.dartSets[0].remaining,2);
+ assert.throws(()=>call(10,'takeDarts',{actor:far}));
+ call(10,'takeDarts',{actor:rack});
+ call(10,'returnDarts',{actor:far});
+ call(11,'leave');
+ now+=resetTime;
+ const empty=call(10,'poll').club;
+ assert.equal(empty.dartSets.length+empty.darts.length,0);
+}finally{Date.now=clock}
+console.log('PASS: walk with darts, distant and angled bullseyes, misses, separated sets, cancel and automatic return');

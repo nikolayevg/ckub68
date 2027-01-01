@@ -7,9 +7,9 @@
   <title>Пирамида · Клуб 68</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='31' fill='%23f4bb53'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='sans-serif' font-size='34' font-weight='900' fill='%2315201b'%3E68%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="./public/fonts.css">
-  <link rel="stylesheet" href="./public/style.css">
-  <script defer src="./public/models.js"></script>
-  <script defer src="./public/club.js"></script>
+  <link rel="stylesheet" href="./public/style.css?v=ebc00b8e32d3">
+  <script defer src="./public/models.js?v=03ac064b4707"></script>
+  <script defer src="./public/club.js?v=ed4c1a3531f8"></script>
 </head>
 <body data-screen="menu" data-theme="night">
 <canvas id="scene" aria-label="Бильярдный зал"></canvas>
@@ -41,7 +41,7 @@
       <button id="day" title="День" aria-label="День"><span data-icon="day"></span><span>День</span></button>
       <button id="night" title="Ночь" aria-label="Ночь"><span data-icon="night"></span><span>Ночь</span></button>
     </div>
-    <button id="graphics" class="icon glass" aria-label="Графика" title="Графика" data-icon="settings"></button>
+    <button id="graphics" class="icon glass" aria-label="Настройки" title="Настройки" data-icon="settings"></button>
     <button id="audio" class="icon glass" aria-label="Звук" title="Звук" data-icon="sound"></button>
     <button id="help" class="icon glass" aria-label="Как играть" title="Как играть" data-icon="help"></button>
     <button id="online" class="glass" hidden>Комната</button>
@@ -89,6 +89,13 @@
 
 <section id="match" aria-label="Игра">
   <div id="crosshair" hidden></div>
+  <div id="dartSight" hidden></div>
+  <div id="dartPanel" class="glass" hidden>
+    <div class="row"><small>ДАРТС</small><span id="dartDistance"></span></div>
+    <div class="row"><div id="dartSeries"><span></span><span></span><span></span></div><b id="dartTotal" aria-live="polite"></b></div>
+    <button id="throwDart" class="primary"><span data-icon="target"></span>Бросить</button>
+    <button id="returnDarts">Вернуть дротики<kbd>F</kbd></button>
+  </div>
   <div id="duel" class="glass" hidden>
     <div class="row"><span>Ты</span><b id="score"></b><span>Друг</span></div>
     <div id="turn" role="status"></div><small id="peer"></small>
@@ -101,18 +108,26 @@
     <button id="train"><span data-icon="target"></span>Расстановка</button>
     <button id="repeat" hidden><span data-icon="reset"></span>Повторить</button>
     <button id="reset"><span data-icon="reset"></span><span id="resetLabel">Новая игра</span></button>
-    <button id="quickGraphics"><span data-icon="settings"></span>Графика</button>
+    <button id="quickGraphics"><span data-icon="settings"></span>Настройки</button>
     <button id="info"><span data-icon="help"></span>Как играть</button>
   </div>
   <div id="actions" class="row">
     <button id="perspective" title="Вид от третьего лица · T" class="glass"><span data-icon="camera"></span><kbd>T</kbd></button>
+    <button id="chalk" title="Намелить наклейку кия · B" aria-label="Намелить кий" class="glass"><span data-icon="cue"></span><span>Мел</span><kbd>B</kbd></button>
     <button id="smoke" title="Курить · C" class="glass"><span data-icon="smoke"></span><span>Курить</span><kbd>C</kbd></button>
     <button id="watch" class="glass" hidden><span data-icon="eye"></span><span id="watchLabel">Глазами соперника</span><kbd>V</kbd></button>
   </div>
   <div id="lounge" role="group" aria-label="Действия в зале" hidden>
+    <button id="use" class="glass" hidden><span data-icon="target"></span><span id="useLabel"></span><kbd>F</kbd></button>
+    <button id="enroll" class="glass" hidden><span data-icon="map"></span><span id="enrollLabel"></span><kbd>G</kbd></button>
     <button id="sit" class="glass"><span data-icon="seat"></span><span id="sitLabel">Сесть</span><kbd>E</kbd></button>
     <button id="sip" class="glass" hidden><span data-icon="tumbler"></span>Глоток<kbd>ЛКМ</kbd></button>
-    <button id="drink" class="glass"><span data-icon="tumbler"></span><span id="drinkLabel">Взять виски</span><kbd>Q</kbd></button>
+    <button id="swirl" class="glass" hidden><span data-icon="rotate"></span>Крутить</button>
+    <button id="drink" class="glass"><span data-icon="tumbler"></span><span id="drinkLabel">Меню бара</span><kbd>Q</kbd></button>
+  </div>
+  <div id="clubInfo" aria-live="polite">
+    <div id="serviceInfo" class="glass" hidden><span data-icon="tumbler"></span><span id="serviceName"></span><em id="serviceTime"></em></div>
+    <div id="recordInfo" class="glass" hidden><span class="album"></span><span id="recordName"></span><em id="recordTime"></em></div>
   </div>
   <div id="joystick" hidden>
     <button data-walk="KeyW" data-icon="up" aria-label="Вперёд"></button>
@@ -126,16 +141,10 @@
     <button id="stance" class="glass" hidden></button>
     <p id="last"></p>
   </div>
-  <div id="powerBox" class="glass pane" hidden>
-    <div class="row"><small>Сила</small><em id="strength"></em></div>
-    <input id="power" aria-label="Сила" type="range" min="1" max="5" step=".1" value="4">
-    <div class="row ticks"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button></div>
-    <div class="row" id="slowRow"><label><input type="checkbox" id="slow">Слоу-мо</label><div id="rates"><button>½</button><button>¼</button><button>⅛</button><button>1/16</button></div></div>
-    <button id="hit" class="primary">Ударить <kbd>Пробел</kbd></button>
-  </div>
   <aside>
     <div id="mapBox" class="glass pane">
       <div class="row"><small id="gameType"></small><button aria-label="Свернуть карту" title="Свернуть карту" data-icon="map" id="foldMap"></button></div>
+      <div id="tables" hidden><div></div><div></div><div></div></div>
       <div id="mapInner">
         <canvas id="map" aria-label="Схема стола для выбора шара"></canvas>
         <div class="row" id="forecastRow"><label><input id="forecast" type="checkbox">Траектории</label><span id="legend"></span></div>
@@ -146,10 +155,37 @@
       <div class="row"><small>Точка удара</small><button id="center">В центр</button></div>
       <div class="row"><canvas id="tip" aria-label="Выбрать точку удара"></canvas><div class="side"><b id="spin"></b><p id="offset"></p></div></div>
     </div>
+    <div id="powerBox" class="glass pane" hidden>
+      <div class="row"><small>Сила удара</small><em id="strength"></em></div>
+      <input id="power" aria-label="Сила удара" type="range" min="1" max="5" step=".1" value="4">
+      <div class="row ticks"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button></div>
+      <div class="row" id="slowRow"><label><input type="checkbox" id="slow">Слоу-мо</label><div id="rates"><button>½</button><button>¼</button><button>⅛</button><button>1/16</button></div></div>
+      <button id="hit" class="primary">Ударить <kbd>Пробел</kbd></button>
+    </div>
   </aside>
   <div id="selected" hidden></div>
 </section>
 
+<dialog id="catalog" aria-labelledby="catalogTitle">
+  <div class="row"><small id="catalogKicker"></small><button class="icon" aria-label="Закрыть" data-icon="close" id="closeCatalog"></button></div>
+  <h2 id="catalogTitle"></h2>
+  <div id="catalogList"></div>
+  <p id="catalogNote"></p>
+</dialog>
+<dialog id="arcade" aria-labelledby="activityName">
+  <canvas id="activityBoard" aria-label="Поле мини-игры"></canvas>
+  <div class="activityHead glass">
+    <small id="activityKicker"></small><h2 id="activityName"></h2>
+    <p id="activityGuide"></p>
+    <div class="progress"><div id="activityProgress"></div></div>
+    <div class="row"><strong id="activityScore"></strong><em id="activityBest"></em></div>
+  </div>
+  <button id="stopActivity" class="glass" aria-label="Выйти из мини-игры">Выйти <kbd>Esc</kbd></button>
+  <div id="activityResult" class="glass" hidden>
+    <small>Клуб 68</small><h2 id="activityTotal"></h2><p id="activitySummary"></p>
+    <div class="row"><button id="finishActivity">В зал</button><button id="retryActivity" class="primary">Ещё раз</button></div>
+  </div>
+</dialog>
 <dialog id="editor">
   <div class="row"><h2><span id="edTitle">Тренировка</span> <em id="total"></em></h2><div class="row"><button id="cancel">Отмена</button><button id="back">Вернуться в игру</button></div></div>
   <p id="edHome" hidden>Поставь жёлтый шар в подсвеченной зоне слева. Затем выбери его в прогулке.</p>
@@ -158,13 +194,13 @@
   <div class="row"><div class="row"><button id="pick">Выбор битка</button><button id="clear">Очистить</button></div><em id="guide"></em><button class="primary" id="play">К столу<span data-icon="arrow"></span></button></div>
 </dialog>
 <dialog id="lobby">
-  <div class="row"><h2>Партия 1 на 1</h2><button class="icon" aria-label="Закрыть" data-icon="close" id="dismiss"></button></div>
+  <div class="row"><h2>Сетевой зал</h2><button class="icon" aria-label="Закрыть" data-icon="close" id="dismiss"></button></div>
   <p id="lobbyInfo"></p>
-  <div id="share" hidden><small>Ссылка для друга</small><div class="row"><input aria-label="Ссылка для друга" id="invite" readonly><button id="copy">Скопировать</button></div></div>
+  <div id="share" hidden><small>Приглашение в зал</small><div class="row"><input aria-label="Ссылка для друга" id="invite" readonly><button id="copy">Скопировать</button></div></div>
   <p><b>Клубные правила · до 8 очков</b><br>Для разбоя выбери жёлтый шар. После разбоя битком может быть любой шар. Забитые после касания шары идут в зачёт. Забиваешь — продолжаешь.</p>
   <p>Пустой удар передаёт ход другу. Если биток не коснулся другого шара, соперник получает очко. Упавший без касания биток возвращается на стол.</p>
   <p id="notice" role="status"></p>
-  <div class="row"><button id="create" class="primary">Создать стол</button><button id="exitNet" hidden>Выйти из комнаты</button></div>
+  <div class="row"><button id="create" class="primary">Создать зал</button><button id="withdraw" hidden>Покинуть стол</button><button id="exitNet" hidden>Выйти из зала</button></div>
 </dialog>
 <dialog id="case">
   <div class="row"><h2>Кии · 160 см</h2><button class="icon" aria-label="Закрыть" data-icon="close" id="shut"></button></div>
@@ -172,7 +208,15 @@
 </dialog>
 <output id="fps" hidden></output>
 <dialog id="video" aria-labelledby="videoTitle">
-  <div class="row"><h2 id="videoTitle">Графика</h2><button id="closeVideo" data-icon="close" class="icon" aria-label="Закрыть"></button></div>
+  <div class="row"><h2 id="videoTitle">Настройки</h2><button id="closeVideo" data-icon="close" class="icon" aria-label="Закрыть"></button></div>
+  <section id="mouseSettings" aria-labelledby="mouseHeading">
+    <div class="row">
+      <h3 id="mouseHeading">Чувствительность мыши</h3>
+      <button id="resetSensitivity" title="Вернуть 100% для обзора и прицеливания" aria-label="Сбросить чувствительность мыши"><span data-icon="reset"></span>Сбросить</button>
+    </div>
+    <div class="mouseSlider"><label for="lookSensitivity">Обзор</label><input id="lookSensitivity" type="range" min="5" max="300" step="1" value="100"><output for="lookSensitivity" id="lookValue">100%</output></div>
+    <div class="mouseSlider"><label for="aimSensitivity">Прицеливание</label><input id="aimSensitivity" type="range" min="5" max="300" step="1" value="100"><output for="aimSensitivity" id="aimValue">100%</output></div>
+  </section>
   <h3>Качество 3D</h3>
   <div class="switch" id="quality" role="group" aria-label="Качество 3D">
     <button data-quality="auto">Авто</button><button data-quality="eco">Эко</button>
@@ -193,16 +237,19 @@
   <div class="row"><h2>Как играть</h2><button id="closeHelp" data-icon="close" class="icon" aria-label="Закрыть"></button></div>
   <h3>Подойди к столу</h3>
   <p>Ходи с помощью <kbd>WASD</kbd>. Зажми <kbd>Shift</kbd> для медленного шага. Смотри вокруг движением мыши без зажатия кнопок. <kbd>Tab</kbd> освобождает курсор для карты и кнопок, повторное нажатие возвращает обзор. На телефоне используй экранные стрелки и проведи пальцем для обзора.</p>
+  <p>В сетевом зале подойди к любому из трёх столов и нажми <kbd>G</kbd>. Как только запишется второй игрок, начнётся партия. Разбивает тот, кто записался первым. В одиночной игре этой же клавишей можно перейти к соседнему столу.</p>
   <p>Нажми на шар на столе или карте. Направление удара идёт от тебя к шару. Для разбоя выбирай жёлтый. До первого удара его можно переставить кнопкой «Поставить в доме».</p>
   <h3>Прицелься и ударь</h3>
   <p>Тяни мышью или нажимай стрелки для подстройки. <kbd>Shift</kbd> повышает точность. Вертикальное движение меняет высоту камеры. У борта игрок сам приподнимает кий и подбирает длину замаха. Если кий упирается в шар или не достаёт, нажми <kbd>Esc</kbd> и зайди с другого борта.</p>
-  <p>На большом шаре выбери точку удара. Сверху — накат, снизу — оттяжка, по бокам — винт. Установи силу и нажми <kbd>Пробел</kbd>. После удара или выхода из прицела мышь сразу управляет обзором.</p>
-  <p>Если игра тормозит, нажми <kbd>Tab</kbd> и открой «Графика». Режим «Эко» и лимит 30 кадров в секунду снижают нагрузку.</p>
+  <p>На большом шаре выбери точку удара. Сверху — накат, снизу — оттяжка, по бокам — винт. Справа внизу установи силу и нажми «Ударить» или <kbd>Пробел</kbd>. После удара или выхода из прицела мышь сразу управляет обзором.</p>
+  <p>В «Настройках» можно отдельно изменить чувствительность мыши для обзора и прицеливания. При 100% действует обычная скорость. В прогулке нажми <kbd>Tab</kbd>, чтобы добраться до кнопки с ползунками. Если игра тормозит, попробуй «Эко» и лимит 30 кадров в секунду.</p>
   <h3>В зале</h3>
   <p>Подойди к дивану или барному стулу и нажми <kbd>E</kbd>, чтобы сесть. Смотри в сторону нужной подушки. Чтобы встать, снова нажми <kbd>E</kbd> или начни идти.</p>
-  <p>У барной стойки нажми <kbd>Q</kbd>, чтобы взять виски со льдом. Води мышью по кругу, чтобы покрутить стакан. ЛКМ делает глоток, повторное <kbd>Q</kbd> ставит стакан на стойку. На телефоне нажимай подсказки и води пальцем по кругу.</p>
-  <p><kbd>T</kbd> меняет вид от первого или третьего лица. <kbd>C</kbd> запускает и останавливает анимацию курения. Забитые шары скатываются в лоток под коротким бортом со стороны разбоя.</p>
-  <p><kbd>V</kbd> в сети включает вид глазами соперника. Нажми ещё раз, чтобы вернуться. В свой ход «Траектории» показывают первый контакт на сукне и на карте. Освещение общее для обоих игроков.</p>
+  <p>У стойки нажми <kbd>Q</kbd> и выбери напиток. Когда бармен подвинет стакан, забери его той же клавишей. Со стаканом можно гулять и сидеть. ЛКМ — глоток, <kbd>Q</kbd> — убрать стакан. Чтобы покрутить лёд, зажми ПКМ и води мышью по кругу. На телефоне выбери «Крутить» и води пальцем.</p>
+  <p>У мишени нажми <kbd>F</kbd>, чтобы взять три дротика. Бросай с любой точки зала левой кнопкой мыши, пробелом или кнопкой на экране. <kbd>Shift</kbd> помогает точнее навестись. После третьего броска дротики вернутся на стойку. Досрочно вернуть их можно через <kbd>F</kbd> или <kbd>Esc</kbd>.</p>
+  <p>У музыкального автомата нажми <kbd>F</kbd> и выбери пластинку для всего зала. Дверь с буквами WC откроется при подходе. У раковины, писсуара и унитаза <kbd>F</kbd> запускает мини-игру.</p>
+  <p><kbd>T</kbd> переключает камеру. <kbd>C</kbd> запускает или останавливает курение. <kbd>B</kbd> — натереть наклейку кия мелом. На точность удара это не влияет. Забитые шары скатываются в лоток под коротким бортом со стороны разбоя.</p>
+  <p><kbd>V</kbd> в сети включает вид глазами соперника. Нажми ещё раз, чтобы вернуться. В свой ход «Траектории» показывают первый контакт на сукне и на карте. Освещение общее для всего зала.</p>
   <p>В одиночной игре «Траектории» дают полный прогноз на карте. Пробел ускоряет движение шаров или выводит из слоу-мо. В тренировке <kbd>R</kbd> отменяет последний удар. Расстановка и повтор доступны в меню <strong>•••</strong>.</p>
 </dialog>
 </body></html>

@@ -1,17 +1,45 @@
 'use strict';
 const {randomBytes}=require('node:crypto');
-const {A,B,R,dt,contactTime,copyBalls,hyp,rack,strike,clearance,cushion,step,rolling,speedAt}=require('./physics.cjs');
+const {dartPose}=require('./darts.cjs');
+const {A,B,R,dt,contactTime,strokeEnd,lineOfCue,copyBalls,hyp,rack,strike,clearance,cushion,step,rolling,speedAt}=require('./physics.cjs');
 const {appearance,skinId,themeId}=require('./profiles.cjs');
-const {readWalk,startPlace,bounded,drinkTime}=require('./movement.cjs');
+const {readWalk,startPlace,clear,bounded,barChoice}=require('./movement.cjs');
+const {tables,atTable,tableDistance,emptyClub,tidy,useClub}=require('./club.cjs');
 const rooms=new Map(), ttl=2*60*60*1000;
 const check=(ok,message='Некорректная команда')=>{if(!ok)throw new Error(message)};
-const live=(r,i,now)=>r.present[i]&&now-r.seen[i]<20000;
+const live=(u,now)=>!!u&&now-u.seen<20000;
 function reset(r,first){
  Object.assign(r,{q:rack(),score:[0,0],turn:first,first,shots:0,win:null,again:[false,false],until:0,last:null,opening:null,aim:null});
  r.rev++;
 }
+function makeTable(){
+ const t={players:[],rev:0};
+ reset(t,0);
+ return t;
+}
+function withdraw(u){
+ const t=u.table;
+ if(!t)return;
+ t.players.splice(t.players.indexOf(u),1);
+ u.table=null;
+ reset(t,0);
+}
+function remove(r,key,u){
+ withdraw(u);
+ r.club.orders=r.club.orders.filter(o=>o.id!==u.id);
+ r.club.dartSets=r.club.dartSets.filter(set=>set.id!==u.id);
+ r.club.darts=r.club.darts.filter(d=>d.id!==u.id);
+ r.users.delete(key);
+}
+function expire(r,now){
+ for(const [key,u] of r.users)if(now-u.seen>=60000)remove(r,key,u);
+ tidy(r.club,now);
+}
 function clean(now=Date.now()){
- for(let [key,r] of rooms)if(now-Math.max(...r.seen)>ttl)rooms.delete(key)
+ for(const [key,r] of rooms){
+  if(now-r.seen>ttl)rooms.delete(key);
+  else expire(r,now);
+ }
 }
 function cueFor(r,p){
  check(Number.isInteger(p.id)&&Number.isFinite(p.angle)&&Math.abs(p.angle)<1e6);
@@ -21,10 +49,6 @@ function cueFor(r,p){
  return o
 }
 const aimHeight=value=>bounded(value,.108,.342,.165);
-function actor(data,last,me,now,other){
- return {...readWalk(data,last||startPlace(me),other),look:appearance(data?.look),
-   skin:skinId(data?.skin),at:now}
-}
 function shoot(r,p,me){
  check([p.power,p.side,p.lift].every(Number.isFinite)&&p.power>=1&&p.power<=5&&hyp(p.side,p.lift)<=.500001);
  const o=cueFor(r,p),speed=speedAt(p.power);
@@ -52,74 +76,168 @@ function shoot(r,p,me){
  }else if(drops)r.score[me]+=drops;
  else r.turn=1-me;
  r.win=r.score.findIndex(v=>v>=8);if(r.win<0)r.win=null;
- r.last={me,started,skin:skinId(p.skin),look:r.actors[me].look,height:aimHeight(p.height),id:o.id,...start,angle:a,speed,power:p.power,side:p.side,lift:p.lift,contact,drops,steps};
+ r.last={me,started,skin:skinId(p.skin),look:r.players[me].actor.look,height:aimHeight(p.height),id:o.id,...start,angle:a,speed,power:p.power,side:p.side,lift:p.lift,contact,drops,steps};
  r.aim=null;r.shots++;r.rev++;
  r.until=impact+Math.ceil(steps*1000*dt);
+}
+// The first pair can register at the centre, then two at each side table.
+// Check the actual positions too: someone may have moved to another entrance.
+const entrances=tables.flatMap((_,i)=>[0,1].map(side=>atTable(i,startPlace(side))));
+function arrival(r,now){
+ const taken=[];
+ for(const v of r.users.values())if(v.actor)taken.push(v.actor);
+ for(const [i,t] of r.tables.entries()){
+  const a=t.aim||(t.last&&now-t.last.started<strokeEnd*1000?t.last:null);
+  if(a)taken.push(atTable(i,lineOfCue(a,a.angle,a.side,a.lift).stance));
+ }
+ const space=(x,y)=>{
+  let d=Infinity;
+  for(const p of taken)d=Math.min(d,(x-p.x)**2+(y-p.y)**2);
+  return d;
+ };
+ // If the original guest left after the host moved, keep the second spot.
+ if(taken.length===1&&space(entrances[1].x,entrances[1].y)>.85**2)return entrances[1];
+ for(const [index,p] of entrances.entries()){
+  if(r.tables[index>>1].players.length===2)continue;
+  if(clear(p.x,p.y)&&space(p.x,p.y)>.85**2)return p;
+ }
+ // Spread spectators across the walkable aisles. A finer grid in a crowded
+ // room avoids imposing a fixed number of arrival points or a guest cap.
+ const step=Math.min(.82,4/Math.sqrt(taken.length));
+ let best,clearance=-1;
+ for(let y=-2.64;y<3.51;y+=step)for(let x=-6.55;x<6.56;x+=step){
+  if(!clear(x,y))continue;
+  const d=space(x,y);
+  if(d<=clearance)continue;
+  const target=tables.reduce((a,b)=>Math.abs(x-a)<Math.abs(x-b)?a:b);
+  best={x,y,a:Math.atan2(-y,target-x),pitch:Math.atan2(.746,Math.hypot(x-target,y))};
+  clearance=d;
+ }
+ return best;
+}
+function readActor(r,u,p,now){
+ const occupied=new Set();
+ for(const v of r.users.values())if(v!==u&&live(v,now)&&v.actor?.seat>=0)occupied.add(v.actor.seat);
+ let data=p.actor;
+ const prev=u.actor;
+ if(prev&&p.op==='join'){
+  const {x,y,a,pitch,seat}=prev;
+  data={look:prev.look,skin:prev.skin,...data,x,y,a,pitch,seat,smoke:-1,drink:-1};
+  u.carried=null;
+  if(u.table?.players[u.table.turn]===u)u.table.aim=null;
+ }
+ if(prev&&!data)return;
+ const origin=prev||arrival(r,now);
+ if(!prev)data={...data,...origin};
+ const pose=readWalk(data,origin,occupied,u.carried);
+ if(pose.drink<0&&now>u.picked+1200)u.carried=null;
+ u.actor={...pose,look:appearance(data?.look),skin:skinId(data?.skin),at:now};
+}
+function view(t,rev,now,joining){
+ const joined=t.players.length===2;
+ const peer=joined&&t.players.every(u=>live(u,now));
+ return {players:t.players.map(u=>u.id),joined,peer,rev:t.rev,turn:t.turn,win:t.win,score:t.score,again:t.again,
+  shots:t.shots,wait:Math.max(0,t.until-now),aim:peer?t.aim:null,
+  ...(joining||t.rev!==rev?{q:t.q,last:t.last,...(now<t.until?{opening:t.opening}:{})}:{})};
+}
+function play(t,u,p,now){
+ const me=t.players.indexOf(u),self=u.actor;
+ const resting=self.seat>=0||self.drink>=0||self.act||self.y>5.5;
+ const ready=t.players.length===2&&t.players.every(v=>live(v,now));
+ if(p.op==='shoot'||p.op==='again'){
+  check(p.rev===t.rev,'Позиция уже изменилась');
+  check(ready,'Ждём соперника');
+  check(now>=t.until,'Шары ещё движутся');
+  if(p.op==='again'){
+   check(t.win!==null);t.again[me]=true;
+   if(t.again.every(Boolean))reset(t,1-t.first);
+  }else{
+   check(t.win===null&&me===t.turn,'Сейчас не ваш ход');
+   check(!resting,'Вернитесь к столу');
+   shoot(t,p,me);
+  }
+ }else if(p.op==='poll'&&p.rev===t.rev&&t.turn===me&&t.win===null&&now>=t.until){
+  if(!p.aim||resting||!ready)t.aim=null;
+  else{
+   const b=cueFor(t,p.aim);
+   const {side,lift}=p.aim;
+   const valid=Number.isFinite(side)&&Number.isFinite(lift)&&hyp(side,lift)<=.500001;
+   t.aim={side:valid?side:0,lift:valid?lift:0,skin:skinId(p.aim.skin),id:b.id,x:t.shots?b.x:p.aim.x,
+     y:t.shots?b.y:p.aim.y,angle:p.aim.angle,close:!!p.aim.close,height:aimHeight(p.aim.height)};
+  }
+ }
+}
+function syncDarts(r,u,at){
+ const set=r.club.dartSets.find(v=>v.id===u.id);
+ const a=u.actor;
+ if(set){
+  a.seat=a.smoke=a.drink=-1;
+  a.act=dartPose(set,at);
+  if(u.table?.players[u.table.turn]===u)u.table.aim=null;
+ }else if(a.act?.kind==='darts')delete a.act;
+ return set;
 }
 function command(p){
  check(p&&typeof p.token==='string'&&/^[a-f0-9]{48}$/.test(p.token));
  const now=Date.now();
  let key=p.room;
  if(p.op==='create'){
-  clean(now);check(rooms.size<300,'Все столы заняты');
+  clean(now);check(rooms.size<300,'Все залы заняты');
   key=randomBytes(12).toString('hex');
-  const r={tokens:[p.token],seen:[now,0],present:[true,false],rev:0,actors:[],theme:themeId(p.theme)};
-  reset(r,0);rooms.set(key,r)
+  rooms.set(key,{users:new Map(),tables:tables.map(makeTable),club:emptyClub(),next:1,seen:now,theme:themeId(p.theme)});
  }
  const r=rooms.get(key);
- check(r&&now-Math.max(...r.seen)<=ttl,'Комната закрыта или не найдена');
- let me=r.tokens.indexOf(p.token);
- if(me<0&&p.op==='join'&&r.tokens.length===1){r.tokens.push(p.token);me=1}
- check(me>=0,'Оба места заняты');
+ check(r&&now-r.seen<=ttl,'Комната закрыта или не найдена');
+ expire(r,now);
+ const joining=p.op==='join'||p.op==='create';
+ let u=r.users.get(p.token);
+ if(!u&&joining){
+  u={id:r.next++,table:null,picked:0,seen:now};
+  r.users.set(p.token,u);
+ }
+ check(u,'Сеанс завершён · войди в зал снова');
  if(p.op==='leave'){
-  r.present[me]=false;
-  r.seen[me]=now;
-  if(r.actors[me])Object.assign(r.actors[me],{seat:-1,drink:-1,bar:-1});
-  if(r.turn===me)r.aim=null;
-  return {room:key}
+  remove(r,p.token,u);
+  return {room:key};
  }
- const peer=live(r,1-me,now);
- const other=peer?r.actors[1-me]:null;
- if(other?.swirl?.phase==='lower'&&other.drink+(now-other.at)/1000>=drinkTime)other.drink=other.bar=-1;
- if(p.op==='join'&&r.actors[me]){
-  const {x,y,a,pitch,seat}=r.actors[me];
-  r.actors[me]=actor({...p.actor,x,y,a,pitch,seat,walking:false,smoke:-1,drink:-1},r.actors[me],me,now,other);
-  if(r.turn===me)r.aim=null;
- }else if(!r.actors[me]||p.actor)r.actors[me]=actor(p.actor,r.actors[me],me,now,other);
- r.seen[me]=now;
- r.present[me]=true;
- const self=r.actors[me],resting=self.seat>=0||self.drink>=0;
- if(p.op==='shoot'||p.op==='again'){
-  check(p.rev===r.rev,'Позиция уже изменилась');
-  check(now>=r.until,'Шары ещё движутся');
-  if(p.op==='again'){
-   check(r.win!==null);r.again[me]=true;
-   if(r.again.every(Boolean))reset(r,1-r.first)
-  }else{
-   check(r.win===null&&me===r.turn,'Сейчас не ваш ход');
-   check(peer,'Соперник не в сети');
-   check(!resting,'Вернитесь к столу');
-   shoot(r,p,me)
+ readActor(r,u,p,now);
+ r.seen=u.seen=now;
+ const self=u.actor;
+ const darts=syncDarts(r,u,now);
+ if(darts)check(!['register','shoot'].includes(p.op),'Сначала верни дротики');
+ let collected;
+ switch(p.op){
+  case 'register': {
+   const t=Number.isInteger(p.table)&&r.tables[p.table];
+   check(t&&tableDistance(self,p.table)<=1.17&&self.seat<0,'Подойди к выбранному столу');
+   check(!u.table,'Ты уже за столом');
+   check(t.players.length<2,'Оба места заняты');
+   t.players.push(u);u.table=t;
+   if(t.players.length===2)reset(t,0);
+   break;
   }
- }else{
-  check(['create','join','poll'].includes(p.op));
-  if(p.op==='poll'&&(p.theme==='day'||p.theme==='night'))r.theme=p.theme;
-  if(p.op==='poll'&&p.rev===r.rev&&r.turn===me&&r.win===null&&now>=r.until){
-   if(!p.aim||resting)r.aim=null;
-   else{
-   const b=cueFor(r,p.aim);
-   const {side,lift}=p.aim;
-   const valid=Number.isFinite(side)&&Number.isFinite(lift)&&hyp(side,lift)<=.500001;
-   r.aim={side:valid?side:0,lift:valid?lift:0,skin:skinId(p.aim.skin),id:b.id,x:r.shots?b.x:p.aim.x,y:r.shots?b.y:p.aim.y,angle:p.aim.angle,close:!!p.aim.close,height:aimHeight(p.aim.height)}
-   }
-  }
+  case 'withdraw': withdraw(u);break;
+  case 'shoot':case 'again':
+   check(u.table&&r.tables[p.table]===u.table,'Сначала зарегистрируйся за столом');
+   play(u.table,u,p,now);break;
+  case 'poll':
+   if(p.theme==='day'||p.theme==='night')r.theme=p.theme;
+   if(u.table&&u.table===r.tables[p.table])play(u.table,u,p,now);
+   break;
+  case 'join':case 'create':break;
+  default:
+   collected=useClub(r.club,now,u.id,self,p,barChoice(self));
+   if(collected){u.carried=collected;u.picked=now}
+   if(p.op==='takeDarts'||p.op==='dart'||p.op==='returnDarts')syncDarts(r,u,now);
  }
- return {room:key,me,peer,joined:r.tokens.length===2,rev:r.rev,turn:r.turn,win:r.win,score:r.score,again:r.again,
- shots:r.shots,wait:Math.max(0,r.until-Date.now()),aim:me===r.turn||!peer?null:r.aim,
- actor:other,theme:r.theme,now:Date.now(),
- ...(p.actor?.seat>=0&&self.seat!==p.actor.seat?{busySeat:p.actor.seat}:{}),
- ...(p.actor?.drink>=0&&self.drink<0?{busyBar:p.actor.bar}:{}),
- ...(p.op==='join'?{self:r.actors[me],opening:now<r.until?r.opening:null}:{}),
- ...(r.rev!==p.rev?{q:r.q,last:r.last}:{})}
+ const at=Date.now(),table=r.tables.indexOf(u.table);
+ const actors=[];
+ for(const v of r.users.values())if(u!==v&&live(v,at))actors.push({id:v.id,...v.actor});
+ // Public player numbers are deliberately unrelated to authentication keys.
+ return {room:key,id:u.id,me:u.table?u.table.players.indexOf(u):-1,table,
+  tables:r.tables.map((t,i)=>view(t,p.versions?.[i],at,joining||p.op==='register'&&i===table)),
+  actors,club:r.club,theme:r.theme,now:at,
+  ...(p.actor?.seat>=0&&self.seat!==p.actor.seat?{busySeat:p.actor.seat}:{}),
+  ...(joining?{self}:{}),...(collected?{collected}:{})};
 }
 module.exports={command,rooms,clean,clearance,cushion};

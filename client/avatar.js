@@ -2,7 +2,9 @@ import { AnimationClip, AnimationMixer, AnimationUtils, Color, Group, Matrix4, M
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import { A, B, railWidth, railHeight, contactTime, clamp, lineOfCue, reachToRail, stick, grip, drawBack, TAU } from '../physics.cjs';
 import { options, finishFor } from '../profiles.cjs';
+import { tables,atTable,onCloth,nearTable } from '../club.cjs';
 import { walkSpeed, drinkTime, barSpots, holdTime, sipEnd } from '../movement.cjs';
+import { dartReach, releaseTime } from '../darts.cjs';
 
 const down = new Vector3(0,-1,0), up = new Vector3(0,1,0);
 const forward = new Vector3(0,0,1), across = new Vector3(1,0,0);
@@ -27,6 +29,10 @@ export const leanForPitch = pitch=>.298*smooth(clamp((pitch-.49)/.84,0,1));
 const gaits=['Walk','WalkLeft','StepLeft','BackLeft','WalkBack','BackRight','StepRight','WalkRight'];
 const upper=/^(Head|Eyes|Spine|Neck|LeftArm|LeftFore|LeftHand|SmokeControl|SipControl|GlassControl|Vapour\d+)\./;
 const sits=['SitSofa','SitStool'];
+const activities={chalk:'Chalk',wash:'Splash',darts:'Throw',wc:'Pause',urinal:'Pause'};
+const torso=/^(Head|Eyes|Spine|Neck|RightArm|RightFore|RightHand|LeftArm|LeftFore|LeftHand|ChalkControl|DartControl|SpareControl|DartIndex|DartThumb|DartFingers)\./;
+const leftArm=/^Left(Arm|Fore|Hand)\./;
+const dartControl=/^(DartControl|SpareControl)\./;
 
 // Only the flexible wrists need vertex weights. All other modular parts
 // are rigidly attached in the rest pose to avoid redundant skinning.
@@ -64,11 +70,20 @@ export function cueFrame(aim,pull=.024,line=lineOfCue(aim,aim.angle,aim.side,aim
     .multiply(new Quaternion().setFromAxisAngle(across,Math.max(.34,angle))).multiply(bridgeBasis);
   const target=(length,offset,rotation) => position.clone().addScaledVector(axis,length)
     .sub(offset.clone().applyQuaternion(rotation));
-  return {
+  const frame={
     stance,rotation,axis,tip,handRotation,bridgeRotation,pull,raised,follow:line.follow,draw:line.draw,
     grip:target(clamp(back-line.offset-.079+Math.min(0,correction)*.365,.56,1.423)+pull,gripPoint,handRotation),
     bridge:target(line.bridge,bridgePoint,bridgeRotation)
   };
+  if(aim.table>0){
+    const turn=new Quaternion().setFromAxisAngle(up,Math.PI/2);
+    for(const v of [stance,tip,frame.grip,frame.bridge]){
+      v.applyQuaternion(turn);v.x+=tables[aim.table];
+    }
+    axis.applyQuaternion(turn);
+    for(const q of [rotation,handRotation,bridgeRotation])q.premultiply(turn);
+  }
+  return frame;
 }
 
 // Solve for the final stance once, independently of the current animation
@@ -166,9 +181,17 @@ function orient(bone,world,weight){
   bone.updateWorldMatrix(false,false);
 }
 
-// Analytic two-link IK. The pole chooses the elbow side, wrist orientation stays
-// independent, and clamping keeps a fully extended elbow out of the singularity.
-export function solveArm(arm,fore,hand,target,pole,wristRotation,weight=1,dorsal=null,minHeight=0){
+// Swing a moving reference frame onto the bone without adding any roll.
+// Starting at world -Y would leave a turn of the body entirely in the
+// wrist joint, collapsing the weighted skin between the watch and palm.
+function swingTo(frame,from,to){
+  const axis=down.clone().applyQuaternion(frame);
+  return new Quaternion().setFromUnitVectors(axis,to.clone().sub(from).normalize()).multiply(frame);
+}
+
+// The pole chooses the elbow side and clamping keeps a fully extended
+// elbow out of the singularity. Previewing a reach never moves the rig.
+function armReach(arm,fore,hand,target,pole,minHeight=0){
   const shoulder=arm.getWorldPosition(new Vector3());
   const ray=target.clone().sub(shoulder);
   const upper=fore.position.length(), lower=hand.position.length();
@@ -190,9 +213,13 @@ export function solveArm(arm,fore,hand,target,pole,wristRotation,weight=1,dorsal
   }
   elbow.addScaledVector(normal,radius);
   const end=shoulder.clone().addScaledVector(ray,length);
-  const pointing=(from,to) => new Quaternion().setFromUnitVectors(down,to.clone().sub(from).normalize());
-  orient(arm,pointing(shoulder,elbow),weight);
-  const foreRotation=pointing(elbow,end);
+  return {shoulder,elbow,end};
+}
+
+export function solveArm(arm,fore,hand,target,pole,wristRotation,weight=1,dorsal=null,minHeight=0){
+  const {shoulder,elbow,end}=armReach(arm,fore,hand,target,pole,minHeight);
+  orient(arm,swingTo(arm.getWorldQuaternion(new Quaternion()),shoulder,elbow),weight);
+  const foreRotation=swingTo(wristRotation,elbow,end);
   if(dorsal){
     // Keep the outside of the bridge forearm facing up. Rolling around
     // the bone's own axis leaves the two IK endpoints exactly in place.
@@ -203,11 +230,65 @@ export function solveArm(arm,fore,hand,target,pole,wristRotation,weight=1,dorsal
   orient(hand,wristRotation,weight);
 }
 
+// Blender's Throw action controls both tips in eye space. Continue from
+// the actual finger positions after IK so a raised elbow, a walking gait
+// or a spectator's camera cannot detach a dart from the hand.
+const pinch=new Vector3(.054,-.122,.027);
+const spare=new Vector3(-.026,-.088,.017);
+const stockTurn=new Quaternion().setFromAxisAngle(forward,-1.26);
+function throwingPose(b,p,origin,rot,eye,view,held){
+  const {time,remaining}=p.act;
+  const release=time*1000>=releaseTime;
+  const transfer=smooth(clamp((time-.53)/.084,0,1));
+  const place=(side,control,alignment,grasp,pole)=>{
+    const tip=control.position.clone();
+    tip.z*=dartReach(p.pitch)/.7;
+    tip.applyQuaternion(view).add(eye);
+    const q=view.clone().multiply(control.quaternion);
+    const distance=.078*control.scale.x;
+    const wristTurn=q.clone().multiply(alignment);
+    const wrist=tip.addScaledVector(forward.clone().applyQuaternion(q),-distance)
+      .sub(grasp.clone().applyQuaternion(wristTurn));
+    const hand=b[side+'Hand'];
+    const dorsal=across.clone().applyQuaternion(wristTurn);
+    solveArm(b[side+'Arm'],b[side+'Fore'],hand,wrist,pole.applyQuaternion(rot).add(origin),wristTurn,1,dorsal);
+    return spread=>{
+      const barrel=hand.localToWorld(grasp.clone().addScaledVector(across,.011*spread));
+      const direction=q.clone();
+      if(spread){
+        // Fan the two flights apart around their points of contact.
+        const axis=up.clone().applyQuaternion(wristTurn);
+        direction.premultiply(new Quaternion().setFromAxisAngle(axis,-.104*spread));
+      }
+      const position=barrel.addScaledVector(forward.clone().applyQuaternion(direction),distance);
+      return {position,direction};
+    };
+  };
+  const active=place('Right',b.DartControl,cueInHand,pinch,new Vector3(-.48,1.16,.19))(0);
+  if(!release)held.push(active);
+  if(remaining<2)return;
+  if(remaining===2&&transfer===1){held.push(active);return}
+  const stock=place('Left',b.SpareControl,stockTurn,spare,new Vector3(.48,1.07,.041));
+  // Take the lower dart first so the approaching thumb passes below
+  // the other point. The last dart slides into the centre of the grip.
+  const next=stock(remaining===3?1-.65*smooth(clamp((time-.435)/.093,0,1)):0);
+  if(transfer>0){
+    next.position.lerp(active.position,transfer);
+    next.direction.slerp(active.direction,transfer);
+  }
+  held.push(next);
+  if(remaining===3)held.push(stock(smooth(clamp((time-.61)/.18,0,1))-1));
+}
+
 // Keep the low hand and the hanging butt on the player's side of the
 // nearest rail. This is also the first part of picking up or setting down
 // the cue, before the two hands have risen above the table.
 function carryAtRail(b,origin,rot,gripDistance){
-  const edge=new Vector3(clamp(origin.x,-A-railWidth,A+railWidth),0,clamp(origin.z,-B-railWidth,B+railWidth));
+  const point={x:origin.x,y:origin.z,a:0},id=nearTable(point);
+  if(id<0)return;
+  const local=onCloth(id,point);
+  const world=atTable(id,{x:clamp(local.x,-A-railWidth,A+railWidth),y:clamp(local.y,-B-railWidth,B+railWidth)});
+  const edge=new Vector3(world.x,0,world.y);
   const normal=origin.clone().sub(edge);
   if(normal.lengthSq()<1e-8||normal.lengthSq()>1.4**2)return;
   normal.normalize();
@@ -309,8 +390,18 @@ export class Avatar {
     };
     for(const clip of model.animations){
       if(clip.name==='Idle'||gaits.includes(clip.name)||sits.includes(clip.name)){
-        register(clip,clip.name,clip.tracks.filter(t=>!upper.test(t.name)));
+        register(clip,clip.name,clip.tracks.filter(t=>!upper.test(t.name)&&!torso.test(t.name)));
+        register(clip,clip.name+'Grip',clip.tracks.filter(t=>!upper.test(t.name)&&torso.test(t.name)));
         register(clip,clip.name+'Upper',clip.tracks.filter(t=>upper.test(t.name)));
+        if(clip.name==='Idle')register(clip,'FreeArm',clip.tracks.filter(t=>leftArm.test(t.name)));
+      }else if(clip.name==='Throw'){
+        register(clip,'Throw',clip.tracks.filter(t=>torso.test(t.name)&&!leftArm.test(t.name)&&!dartControl.test(t.name)));
+        register(clip,'Stock',clip.tracks.filter(t=>leftArm.test(t.name)));
+        register(clip,'DartTips',clip.tracks.filter(t=>dartControl.test(t.name)));
+      }else if(clip.name==='TakeDarts'){
+        register(clip,'TakeDarts',clip.tracks.filter(t=>dartControl.test(t.name)));
+      }else if(Object.values(activities).includes(clip.name)){
+        register(clip,clip.name,clip.tracks.filter(t=>torso.test(t.name)));
       }else if(clip.name==='Smoke'||clip.name==='Drink'||clip.name==='Swirl'){
         register(clip,clip.name,clip.tracks.filter(t=>upper.test(t.name)));
       }else if(clip.name==='RailAim'){
@@ -321,6 +412,7 @@ export class Avatar {
       }else register(clip,clip.name,clip.tracks);
     }
     this.parts=[];
+    this.heldDarts=[];
     this.gaitWeights=gaits.map(()=>0);
     this.bones={};
     this.materials={};
@@ -330,6 +422,9 @@ export class Avatar {
       if(node.isMesh){
         const id=node.material.name;
         node.material=this.materials[id]??=material(node.material.clone());
+        // The glTF exporter also writes the white vertex colors of hat
+        // trims. Other clothes share these materials without a color layer.
+        if(!node.material.userData.fibers)node.material.vertexColors=false;
         node.castShadow=!node.material.transparent;
         node.receiveShadow=true;
         node.frustumCulled=false;
@@ -362,7 +457,8 @@ export class Avatar {
     const c=options.color[style.color], jeans=options.wash[style.wash];
     const palette={
       Skin:t, WarmSkin:tint(t,.53), Mouth:tint(t,.23),
-      Hair:h, HairLight:tint(h,1.68), HairFade:tint(h,1.29),
+      Hair:h, HairLight:tint(h,1.48), HairFade:tint(h,1.36),
+      Strands:tint(h,1.39), Coils:tint(h,1.45),
       Brow:tint(h,style.dye===3||style.dye===4?.175:.64),
       Jacket:c, Trim:tint(c,.32), Trousers:jeans, Pockets:tint(jeans,1.4),
       Knit:tint(c,.41), KnitBand:tint(c,.75)
@@ -372,17 +468,27 @@ export class Avatar {
       palette['Cue'+name]=finish[i];
     });
     for(const [name,color] of Object.entries(palette)) this.materials[name]?.color.set(color);
+    this.materials.HairFade?.scalp?.set(t);
   }
 
-  update(p,now,dt,{first=false,menu=false,snap=false}={}){
+  update(p,now,dt,{first=false,menu=false,snap=false,rebind=false}={}){
     this.glass=null;
+    this.heldDarts.length=0;
     this.group.visible=!!p;
     if(!p)return;
+    if(rebind){
+      // This rig may have belonged to a different guest last frame. Do
+      // not blend from their cue pose, step cycle or emitted smoke.
+      this.fit=this.lastAim=this.lastLine=null;
+      this.actions.RailAim.enabled=false;
+      this.stride=0;
+      for(const puff of this.puffs)puff.anchor=null;
+    }
     this.dress(p.look,p.skin);
     // A distant ball can be inspected with the aiming camera, but there is
     // no physical stance for a cue that falls short of the near rail.
     const preview=p.aim;
-    const same=preview&&this.lastAim&&['x','y','angle','side','lift'].every(k=>preview[k]===this.lastAim[k]);
+    const same=preview&&this.lastAim&&['x','y','angle','side','lift','table'].every(k=>preview[k]===this.lastAim[k]);
     const line=preview&&(same?this.lastLine:lineOfCue(preview,preview.angle,preview.side,preview.lift));
     const reachable=!preview||reachToRail(line)<=stick-grip;
     const aim=first||reachable?preview:null;
@@ -400,10 +506,16 @@ export class Avatar {
     }
     const amount=smooth(this.aimWeight);
     const pose=this.lastAim;
-    const drinking=!aim&&p.drink>=0&&p.drink<drinkTime&&!!barSpots[p.bar];
-    const smoking=!drinking&&!aim&&p.smoke>=0&&p.smoke<4.6;
-    const walking=p.walking&&!menu&&!p.sit&&!drinking;
-    const blend=1-Math.exp(-dt*17);
+    const activity=!aim&&p.act&&activities[p.act.kind];
+    const chalk=activity==='Chalk';
+    const darts=activity==='Throw'&&!!this.bones.DartControl;
+    this.dartOwner=darts?p.id:null;
+    const actionTime=activity?p.act.time:0;
+    const gesture=darts?1:activity?smooth(clamp((chalk?Math.min(actionTime,2.6-actionTime):actionTime)*3.9,0,1)):0;
+    const drinking=!activity&&!aim&&p.drink>=0&&p.drink<drinkTime&&!!barSpots[p.bar];
+    const smoking=!activity&&!drinking&&!aim&&p.smoke>=0&&p.smoke<4.6;
+    const walking=p.walking&&!menu&&!p.sit;
+    const blend=rebind?1:1-Math.exp(-dt*17);
     const direction=(Math.atan2(p.left||0,p.forward??1)*4/Math.PI+8)%8;
     // Match the foot's planted travel in the Blender cycles to metres walked.
     const reach=.327-.156*Math.abs(p.left||0);
@@ -421,7 +533,8 @@ export class Avatar {
     };
     const layer=(name,t,w)=>{
       play(name,t,w*(1-low));
-      play(name+'Upper',t,w*(1-low)*(1-puff-sip));
+      play(name+'Grip',t,w*(1-low)*(1-gesture));
+      play(name+'Upper',t,w*(1-low)*(1-puff-sip)*(1-gesture));
     };
     let remaining=1;
     for(let i=0;i<8;i++){
@@ -434,6 +547,19 @@ export class Avatar {
     layer('Idle',now%4.8,Math.max(0,remaining)*(1-sitting));
     for(const name of sits)layer(name,p.sitTime,p.sit===name?sitting:0);
     play('Smoke',smoking?p.smoke:0,puff);
+    const stock=!darts||p.act.remaining===1?0:p.act.remaining===3?1:1-smooth(clamp((actionTime-.59)/.276,0,1));
+    play('Stock',actionTime,stock);
+    play('FreeArm',now%4.8,darts?1-stock:0);
+    const pickup=darts&&p.act.pickup!=null;
+    const lower=darts&&p.act.remaining===1?smooth(clamp((actionTime-.37)/.415,0,1)):0;
+    const lift=this.actions.TakeDarts?(pickup?1:lower):0;
+    if(this.actions.TakeDarts)play('TakeDarts',pickup?p.act.pickup*this.actions.TakeDarts.getClip().duration:0,lift);
+    play('DartTips',actionTime,darts?1-lift:0);
+    for(const name of ['Chalk','Splash','Throw','Pause']){
+      const duration=this.actions[name].getClip().duration;
+      const u=name==='Throw'?Math.min(duration,actionTime):actionTime%duration;
+      play(name,u,activity===name?gesture:0);
+    }
     const swirl=drinking&&p.swirl;
     const turn=swirl?(Math.atan2(swirl.y,swirl.x)/TAU+1)%1:0;
     const around=swirl?Math.min(1,Math.hypot(swirl.x,swirl.y))*
@@ -449,7 +575,7 @@ export class Avatar {
     this.mixer.update(0);
     for(const {joint,rest} of this.poseJoints)rest.copy(joint.quaternion);
     const bodyAngle=p.bodyAngle??p.a;
-    if(!smoking&&!drinking&&!menu){
+    if((!activity||darts)&&!smoking&&!drinking&&!menu){
       if(p.sit)b.Head.rotateY(clamp(Math.atan2(Math.sin(bodyAngle-p.a),Math.cos(bodyAngle-p.a)),-1.2,1.2));
       b.Head.rotateX((1-amount)*clamp(p.pitch-.14,-.43,.67));
     }
@@ -464,7 +590,7 @@ export class Avatar {
     this.shadow.position.set(origin.x,.0136,origin.z);
     this.shadow.scale.set(.465,1,.39);
     this.shadow.rotation.set(0,rotToAngle(rot),0);
-    let gripDistance=.61;
+    let gripDistance=chalk?lerp(.61,b.ChalkControl.position.z,gesture):.61;
     if(frame){
       const {turn,leftShift,rightShift}=this.fit??=fitStroke(b,frame,this.reference);
       b.Spine.quaternion.premultiply(new Quaternion().setFromAxisAngle(up,turn*amount));
@@ -498,23 +624,33 @@ export class Avatar {
     // the shoulder attached to the walking body even while looking down.
     const closeSmoke=first&&smoking&&!frame;
     let eye,view;
-    if(closeSmoke||first&&drinking){
-      const gaze=poseYaw(p.a);
+    if(closeSmoke||first&&drinking||darts){
+      // When seated the camera can look behind the body. Keep a drink or
+      // cigarette in front of the chest. Only a dart follows the crosshair.
+      const gaze=darts?poseYaw(p.a):rot.clone();
       eye=new Vector3(0,EYE+(p.eyeOffset||0),leanForPitch(p.pitch)).applyQuaternion(gaze).add(origin);
-      view=gaze.multiply(new Quaternion().setFromAxisAngle(across,Math.min(p.pitch,1.26)));
+      view=gaze.multiply(new Quaternion().setFromAxisAngle(across,darts?p.pitch:Math.min(p.pitch,1.26)));
     }
-    if(closeSmoke){
+    if(darts)throwingPose(b,p,origin,rot,eye,view,this.heldDarts);
+    if(closeSmoke&&puff===1){
       const control=b.SmokeControl;
-      const weight=puff*clamp((control.scale.x-.001)/.999,0,1);
+      const weight=clamp((control.scale.x-.001)/.999,0,1);
       if(weight>.0001){
-        const rotation=view.clone().multiply(control.quaternion);
-        const wrist=control.position.clone().applyQuaternion(view).add(eye)
-          .sub(filterPoint.clone().applyQuaternion(rotation));
+        const desired=view.clone().multiply(control.quaternion);
+        const filter=control.position.clone().applyQuaternion(view).add(eye);
+        const wrist=filter.clone().sub(filterPoint.clone().applyQuaternion(desired));
         const pole=new Vector3(.57,1.09+(p.eyeOffset||0),.22).applyQuaternion(rot).add(origin);
+        // When looking up the eye-space pose can fold the palm back onto
+        // the cuff. Relax the grip around the filter, keeping it in place.
+        const {elbow,end}=armReach(b.LeftArm,b.LeftFore,b.LeftHand,wrist,pole);
+        const rotation=swingTo(desired,elbow,end).rotateTowards(desired,Math.PI/4);
+        wrist.copy(filter).sub(filterPoint.clone().applyQuaternion(rotation));
         solveArm(b.LeftArm,b.LeftFore,b.LeftHand,wrist,pole,rotation,weight);
       }
     }
     const holding=drinking&&p.drink>=23/30&&p.drink<=111/30;
+    if(drinking&&!holding&&(p.drink<23/30||Math.hypot(p.x-barSpots[p.bar].x,p.y-barSpots[p.bar].y)<.12))
+      this.glass={index:p.bar,kind:p.kind||0,fill:1-.27*(p.swirl?.sips||0)};
     if(drinking&&sip===1){
       const guide=b.GlassControl,close=b.SipControl;
       const weight=clamp((guide.scale.x-.001)/.999,0,1);
@@ -523,23 +659,36 @@ export class Avatar {
       point.y+=lifted*(p.eyeOffset||0);
       const orientation=rot.clone().multiply(guide.quaternion);
       if(first){
-        const k=clamp((close.scale.x-.001)/.999,0,1);
-        point.lerp(close.position.clone().applyQuaternion(view).add(eye),k);
+        const raised=clamp((close.scale.x-.001)/.999,0,1);
+        point.lerp(close.position.clone().applyQuaternion(view).add(eye),raised);
       }
       const hand=orientation.clone().multiply(cueInHand);
       const wrist=point.sub(glassPoint.clone().applyQuaternion(hand));
-      const pole=new Vector3(.476,1.125+(p.eyeOffset||0),.083).applyQuaternion(rot).add(origin);
+      if(first){
+        // Looking up while the shoulders dip on a step can push the glass
+        // out of reach. Ease through the last 8 cm and retain some elbow
+        // bend instead of snapping in and out of full extension.
+        const shoulder=b.LeftArm.getWorldPosition(new Vector3());
+        const distance=wrist.distanceTo(shoulder);
+        const limit=b.LeftFore.position.length()+b.LeftHand.position.length()-.08;
+        if(distance>limit){
+          const reach=limit+.04*(1-Math.exp((limit-distance)/.04));
+          wrist.lerp(shoulder,1-reach/distance);
+        }
+      }
+      const pole=new Vector3(.596,1.202+(p.eyeOffset||0),-.1).applyQuaternion(rot).add(origin);
       if(weight>0)solveArm(b.LeftArm,b.LeftFore,b.LeftHand,wrist,pole,hand,weight);
       if(holding){
         const centre=b.LeftHand.localToWorld(glassPoint.clone());
         const angle=b.LeftHand.getWorldQuaternion(new Quaternion()).multiply(cueInHand.clone().invert());
         const swallowed=swirl?.phase==='lower'?0:clamp((1-guide.scale.y)/.31,0,1);
         const fill=1-.27*((swirl?.sips||0)+swallowed);
-        this.glass={index:p.bar,fill,swirl,
+        this.glass={index:p.bar,kind:p.kind||0,fill,swirl,
           matrix:new Matrix4().makeRotationFromQuaternion(angle).setPosition(centre)};
       }
     }
-    if(!menu&&amount<.72)carryAtRail(b,origin,rot,gripDistance);
+    if(!menu&&!activity&&amount<.72)carryAtRail(b,origin,rot,gripDistance);
+    this.cue.visible=!activity||chalk;
     // The cue always pivots in the actual palm, even during transitions.
     // Slide it lengthwise if the butt would touch the floor while walking.
     const handle=b.RightHand.localToWorld(gripPoint.clone());
@@ -564,10 +713,10 @@ export class Avatar {
       disc.position.y=.0139;
       disc.rotation.y=Math.atan2(axis.x,axis.z);
     }
-    const hand=amount>.36?1:smoking?2:drinking&&p.drink>=19/30&&p.drink<=115/30?3:0;
+    const hand=stock>.5?5:amount>.36?1:smoking?2:drinking&&p.drink>=19/30&&p.drink<=115/30?3:chalk&&gesture>.16?4:0;
     for(const part of this.parts){
       const {slot,variant,joint}=part.userData;
-      let show=slot==='hand' ? variant===hand :
+      let show=slot==='darts'?darts:part.name==='Grip'?!darts:slot==='hand' ? variant===hand :
         slot==='vapour' ? smoking&&p.smoke>2 : !slot||p.look[slot]===variant;
       if(first&&!joint.startsWith('Vapour'))
         show=show&&(frame?/^Left(Arm|Fore|Hand)$/.test(joint):!/^(Head|Eyes|Neck)$/.test(joint));

@@ -1,5 +1,6 @@
-import {Group,InstancedBufferAttribute,InstancedMesh,Matrix4,Quaternion,Vector3} from 'three';
-import {seats,barSpots,drinkTime,layout} from '../movement.cjs';
+import {Color,Group,InstancedBufferAttribute,InstancedMesh,Matrix4,Quaternion,Vector3} from 'three';
+import {seats,barSpots,layout} from '../movement.cjs';
+import {drinks} from '../club.cjs';
 import {clamp,TAU} from '../physics.cjs';
 const {coasterDepth,coasterLeft}=layout;
 
@@ -21,9 +22,8 @@ export class LoungeMotion {
   sample(p,dt,snap=false){
     if(!p||p.aim){this.last=this.from=null;return p}
     const seat=seats[p.seat];
-    const bar=p.drink>=0&&p.drink<drinkTime?barSpots[p.bar]:null;
-    const goal=seat||bar;
-    const key=seat?'seat'+p.seat:bar?'bar'+p.bar:'walk';
+    const goal=seat;
+    const key=seat?'seat'+p.seat:'walk';
     if(snap||!this.last){
       this.from=null;
       this.time=.7;
@@ -37,7 +37,7 @@ export class LoungeMotion {
     }
     this.time+=dt;
     const v={...p,key,x:goal?.x??p.x,y:goal?.y??p.y,
-      bodyAngle:seat?.a??(bar?-Math.PI/2:p.a)};
+      bodyAngle:seat?.a??p.a};
     if(seat){
       v.sit=seat.bar>=0?'SitStool':'SitSofa';
       v.sitTime=this.time<.7?this.time:.7+(this.time-.7)%4.8;
@@ -76,15 +76,22 @@ export class Bar {
     });
     this.group=new Group();
     this.rest=barSpots.map(p=>new Matrix4().makeTranslation(p.x-coasterLeft,1.277,-coasterDepth));
+    this.none=new Matrix4().makeTranslation(0,-12,0);
+    this.capacity=16;
+    this.tints=drinks.map(d=>new Color(d.color));
     this.pieces=[];
     for(const name of ['Tumbler','Bourbon','IceCube0','IceCube1']){
       const model=hall.getObjectByName(name);
       model.removeFromParent();
       model.traverse(o=>{
         if(!o.isMesh)return;
-        const mesh=new InstancedMesh(o.geometry,material(o.material),this.rest.length);
+        const mesh=new InstancedMesh(o.geometry,material(o.material),this.capacity);
+        mesh.count=0;
         if(name==='Bourbon'){
-          mesh.geometry.setAttribute('wave',new InstancedBufferAttribute(new Float32Array(this.rest.length*3),3));
+          mesh.material.color.setScalar(o.material.name==='Honey'?1.25:.84);
+          mesh.material.emissive.set(0);
+          mesh.geometry.setAttribute('wave',new InstancedBufferAttribute(new Float32Array(this.capacity*3),3));
+          mesh.setColorAt(0,this.tints[0]);
         }
         mesh.renderOrder=name.startsWith('IceCube')?1:2;
         mesh.frustumCulled=false;
@@ -92,11 +99,11 @@ export class Bar {
         this.pieces.push({mesh,name});
       });
     }
-    this.active=new Set();
-    for(let i=0;i<this.rest.length;i++)this.set(i,this.rest[i],1);
+    this.group.visible=false;
   }
 
-  set(index,matrix,fill,swirl){
+  set(index,{matrix,fill,swirl,kind=0,ice=true,index:spot}){
+    matrix??=this.rest[spot];
     const phase=swirl?.angle||0;
     const spin=(swirl?.speed||0)/10.6;
     const rollX=.165*(swirl?.x||0)+.16*spin*Math.sin(phase);
@@ -122,23 +129,37 @@ export class Bar {
         const wave=mesh.geometry.attributes.wave;
         wave.setXYZ(index,rollX,rollZ,spin*spin);
         wave.needsUpdate=true;
-        transform=liquid;
-      }else if(name.startsWith('IceCube'))transform=cubes[Number(name.at(-1))];
+        mesh.setColorAt(index,this.tints[kind]);
+        mesh.instanceColor.needsUpdate=true;
+        transform=fill<=.002?this.none:liquid;
+      }else if(name.startsWith('IceCube'))transform=ice?cubes[Number(name.at(-1))]:this.none;
       mesh.setMatrixAt(index,transform);
       mesh.instanceMatrix.needsUpdate=true;
     }
   }
 
-  update(actors){
-    for(const id of this.active){
-      if(!actors.some(a=>a.glass?.index===id)){
-        this.set(id,this.rest[id],1);
-        this.active.delete(id);
+  update(actors,orders=[]){
+    // The coaster is a pickup location, never a glass ID. Two guests can
+    // carry drinks ordered at the same place at completely different times.
+    const list=orders.slice();
+    for(const a of actors)if(a.glass)list.push(a.glass);
+    this.group.visible=list.length>0;
+    if(list.length>this.capacity){
+      while(list.length>this.capacity)this.capacity*=2;
+      for(const part of this.pieces){
+        const old=part.mesh;
+        const mesh=part.mesh=new InstancedMesh(old.geometry,old.material,this.capacity);
+        if(part.name==='Bourbon'){
+          mesh.geometry.setAttribute('wave',new InstancedBufferAttribute(new Float32Array(3*this.capacity),3));
+        }
+        mesh.renderOrder=old.renderOrder;
+        mesh.frustumCulled=false;
+        this.group.remove(old);
+        this.group.add(mesh);
+        old.dispose();
       }
     }
-    for(const {glass} of actors)if(glass){
-      this.active.add(glass.index);
-      this.set(glass.index,glass.matrix,glass.fill,glass.swirl);
-    }
+    for(const p of this.pieces)p.mesh.count=list.length;
+    for(let i=0;i<list.length;i++)this.set(i,list[i]);
   }
 }
